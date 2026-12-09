@@ -1,6 +1,23 @@
 ## [Unreleased]
 
 ### Added
+- **Native guided tour.** A `?` button in the top bar opens a step-by-step
+  overlay that spotlights each editor region (preset library, engine tabs,
+  recipe wheel, ghost/filters, harmonics/levels, visualizers, advanced
+  controls, modulation, morph). It auto-opens once on first run;
+  completion is persisted as `tutorialCompleted` in `<EditorView>`.
+  Written companion: `docs/TUTORIAL.md`.
+- **54 factory presets** (Bass / Synth / Drone / Piano / Experimental),
+  each with a design explanation in its `<Metadata>` and in
+  `docs/PRESET_LIBRARY.md`. Generated from a reviewable spec:
+  `tools/generate_factory_presets.py`.
+- **Factory preset validation test** (`tests/FactoryPresetLibraryTests.cpp`)
+  checks every shipped preset against the real parameter layout: complete
+  parameter set, no unknown ids, in-range values, and an APVTS round-trip.
+- **README.md** with build steps, docs index and repo layout.
+- **Codebase analysis** (`docs/CODEBASE_ANALYSIS.md`) covering architecture,
+  correctness, real-time safety, performance, dead code, use cases and a
+  roadmap.
 - **Preset pack system.** Any folder in the preset root is a pack. Optional
   `pack.json` provides display name, description, and designer; optional
   `cover.png`/`cover.jpg` provides album art. Factory and User always
@@ -37,6 +54,12 @@
   `preset-system.js` with a single init path.
 
 ### Fixed
+- **Preset loads no longer clobber authored harmonics.** During
+  `replaceState()` the `recipe_preset` parameter replayed its listener and
+  overwrote the preset's stored H2–H8 with a built-in table or the user's
+  Custom slot. Loading now goes through `PhantomProcessor::loadPreset()`,
+  which guards the recipe listeners and refreshes the revert bookkeeping
+  afterwards.
 - **Keyboard pass-through to the DAW.** Spacebar, A–L (keyboard MIDI
   mode), arrow keys, Enter, Ctrl+S, Ctrl+Z, etc. all now reach the host
   even when the plugin UI has been interacted with. Implemented as a
