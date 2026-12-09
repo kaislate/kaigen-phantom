@@ -57,7 +57,7 @@ void ZeroCrossingSynth::setDutyCycle(float d) noexcept
 
 void ZeroCrossingSynth::setSkipCount(int n) noexcept
 {
-    const int newSkip = juce::jlimit(0, 8, n);  // 0 = muted
+    const int newSkip = juce::jlimit(0, 8, n);  // 0 = measure at every crossing
     if (newSkip != skipCount)
     {
         // Scale accumulated samples proportionally so the EMA has a warm start.
@@ -191,10 +191,12 @@ float ZeroCrossingSynth::process(float x) noexcept
 
                 accumulatedSamples = 0.0f;
                 crossingsAccum     = 0;
+
+                // Latch wavelet peak for Punch: only on a completed measurement
+                // interval, matching WaveletSynth's semantics.
+                lastWaveletPeak    = currentWaveletPeak;
+                currentWaveletPeak = 0.0f;
             }
-            // Latch wavelet peak for Punch feature: capture peak amplitude of completed interval.
-            lastWaveletPeak    = currentWaveletPeak;
-            currentWaveletPeak = 0.0f;
         }
         else
         {
@@ -229,7 +231,9 @@ float ZeroCrossingSynth::process(float x) noexcept
     for (int i = 0; i < 7; ++i)
     {
         if (amps[(size_t)i] <= 0.0f) continue;
-        const float harmonicHz = (float)(i + 2) / estimatedPeriod * (float)sampleRate;
+        // Clamped period (same one the phase advance uses) so the anti-alias
+        // fade matches the frequency actually being generated.
+        const float harmonicHz = (float)(i + 2) / safePeriod * (float)sampleRate;
         const float aaMul      = juce::jlimit(0.0f, 1.0f,
                                    (nyquist - harmonicHz) / (nyquist - aaFadeStart));
         if (aaMul <= 0.0f) continue;

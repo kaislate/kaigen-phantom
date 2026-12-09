@@ -11,6 +11,7 @@ void BassExtractor::prepare(double sr, int blockSize, int numChannels)
 
     filter.prepare(spec);
     filter.setType(juce::dsp::LinkwitzRileyFilterType::lowpass);  // type is unused in dual-output mode
+    lastAppliedHz = -1.0f;   // re-prepare invalidates the cached cutoff
     setCrossoverHz(crossoverHz);
 }
 
@@ -21,7 +22,12 @@ void BassExtractor::reset()
 
 void BassExtractor::setCrossoverHz(float hz)
 {
-    crossoverHz = juce::jlimit(20.0f, 20000.0f, hz);
+    hz = juce::jlimit(20.0f, 20000.0f, hz);
+    // Called every block from the host sync path; only touch the filter's
+    // coefficient math when the value actually moved.
+    if (std::abs(hz - lastAppliedHz) < 0.01f) return;
+    lastAppliedHz = hz;
+    crossoverHz = hz;
     filter.setCutoffFrequency(crossoverHz);
 }
 

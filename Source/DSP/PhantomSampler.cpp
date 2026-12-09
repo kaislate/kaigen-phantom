@@ -8,6 +8,16 @@ namespace kaigen::phantom
 
 PhantomSamplerVoice::PhantomSamplerVoice() = default;
 
+void PhantomSamplerVoice::setCurrentPlaybackSampleRate (double newRate)
+{
+    juce::SynthesiserVoice::setCurrentPlaybackSampleRate (newRate);
+    if (newRate > 0.0)
+        adsr.setSampleRate (newRate);
+    // The stretcher's configuration is rate-dependent; reset lazily at the
+    // top of the next render instead of touching it from here.
+    needsStretcherReset = true;
+}
+
 bool PhantomSamplerVoice::canPlaySound(juce::SynthesiserSound* s)
 {
     return dynamic_cast<PhantomSamplerSound*>(s) != nullptr;

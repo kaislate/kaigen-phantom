@@ -13,6 +13,15 @@ DualEngineHost::DualEngineHost(juce::AudioProcessorValueTreeState& a)
     // zero string allocations and zero APVTS hash lookups per block.
     buildParamCache(cacheA, "a_");
     buildParamCache(cacheB, "b_");
+
+    // Global params read by process() every block. Resolve once.
+    morphAmountAtom     = apvts.getRawParameterValue(ParamID::MORPH_AMOUNT);
+    morphCurveAtom      = apvts.getRawParameterValue(ParamID::MORPH_CURVE);
+    morphALevelAtom     = apvts.getRawParameterValue(ParamID::MORPH_A_LEVEL_DB);
+    morphBLevelAtom     = apvts.getRawParameterValue(ParamID::MORPH_B_LEVEL_DB);
+    morphBypassIdleAtom = apvts.getRawParameterValue(ParamID::MORPH_BYPASS_IDLE_ENGINE);
+    jassert(morphAmountAtom && morphCurveAtom && morphALevelAtom
+            && morphBLevelAtom && morphBypassIdleAtom);
 }
 
 void DualEngineHost::buildParamCache(std::vector<CachedLeaf>& cache, const char* prefix)
@@ -150,6 +159,9 @@ void DualEngineHost::reset()
 {
     engineA.reset();
     engineB.reset();
+    crossfader.reset();
+    aScratch.clear();
+    bScratch.clear();
     phantomOnlyMix.clear();
 }
 
@@ -180,6 +192,9 @@ void DualEngineHost::syncEngineFromPrefix(PhantomEngine& target,
     // plus a pre-resolved atomic<float> load + an early-out modulation check.
     auto valueFor = [&cache, modEng, this](const char* leaf) -> float {
         const auto& c = findCached(cache, leaf);
+        // findCached asserts in debug and returns an empty entry in release;
+        // never dereference a null atomic.
+        if (c.baseAtom == nullptr) return 0.0f;
         const float base = c.baseAtom->load(std::memory_order_relaxed);
         return modEng ? modEng->getModulatedValue(c.fullId, c.param, base) : base;
     };
@@ -240,14 +255,15 @@ void DualEngineHost::process(juce::AudioBuffer<float>& buffer,
     const int nCh = juce::jmin(buffer.getNumChannels(), 2);
     if (n == 0 || nCh == 0) return;
 
-    // Read morph + curve + bypass from APVTS.
-    const float morphAmt   = apvts.getRawParameterValue(ParamID::MORPH_AMOUNT)->load();
-    const auto curveIdx    = (int) apvts.getRawParameterValue(ParamID::MORPH_CURVE)->load();
-    const float aDb        = apvts.getRawParameterValue(ParamID::MORPH_A_LEVEL_DB)->load();
-    const float bDb        = apvts.getRawParameterValue(ParamID::MORPH_B_LEVEL_DB)->load();
-    const bool  bypassIdle = apvts.getRawParameterValue(ParamID::MORPH_BYPASS_IDLE_ENGINE)->load() > 0.5f;
+    // Read morph + curve + bypass from the cached atomics (no APVTS lookups).
+    const float morphAmt   = morphAmountAtom     ? morphAmountAtom->load()     : 0.0f;
+    const auto  curveIdx   = morphCurveAtom      ? (int) morphCurveAtom->load() : 0;
+    const float aDb        = morphALevelAtom     ? morphALevelAtom->load()      : 0.0f;
+    const float bDb        = morphBLevelAtom     ? morphBLevelAtom->load()      : 0.0f;
+    const bool  bypassIdle = morphBypassIdleAtom ? morphBypassIdleAtom->load() > 0.5f
+                                                : true;
 
-    crossfader.setCurve(static_cast<MorphCrossfader::Curve>(curveIdx));
+    crossfader.setCurve(static_cast<MorphCrossfader::Curve>(juce::jlimit(0, 2, curveIdx)));
     crossfader.setLevels(aDb, bDb);
     crossfader.setMorph(morphAmt);
     crossfader.startBlock();   // latch this block's gain ramp (both mixes share it)
@@ -267,8 +283,20 @@ void DualEngineHost::process(juce::AudioBuffer<float>& buffer,
     // aScratch (in-place processing target for engine A) AND bScratch
     // (target for engine B). The caller's `buffer` is then overwritten
     // with the crossfaded result.
-    aScratch.setSize(nCh, n, false, false, true);
-    bScratch.setSize(nCh, n, false, false, true);
+    //
+    // setSize(avoidReallocating=true) refuses to grow past the prepared
+    // capacity, which would leave the buffer short and the memcpy below
+    // out of bounds. If a host sends an oversized block, allocate for
+    // correctness instead of overflowing.
+    auto sizeScratch = [n, nCh] (juce::AudioBuffer<float>& buf)
+    {
+        if (n > buf.getNumSamples() || nCh > buf.getNumChannels())
+            buf.setSize (nCh, n, false, true, false);
+        else
+            buf.setSize (nCh, n, false, true, true);
+    };
+    sizeScratch (aScratch);
+    sizeScratch (bScratch);
     for (int c = 0; c < nCh; ++c)
     {
         std::memcpy(aScratch.getWritePointer(c), buffer.getReadPointer(c),
@@ -288,7 +316,7 @@ void DualEngineHost::process(juce::AudioBuffer<float>& buffer,
     // buffers. Re-uses the crossfader state set just above, so the
     // weights match the main mix exactly — the reverb-source selector
     // hears the synth at the same relative gain as the main output.
-    phantomOnlyMix.setSize(nCh, n, false, false, true);
+    sizeScratch (phantomOnlyMix);
     crossfader.mix(engineA.getPhantomOnlyOutput(), bypassA,
                    engineB.getPhantomOnlyOutput(), bypassB,
                    phantomOnlyMix);

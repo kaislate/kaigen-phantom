@@ -58,6 +58,16 @@ public:
 
     kaigen::phantom::PresetManager& getPresetManager() { return presetManager; }
 
+    /** Loads a preset into the APVTS with the recipe guard active.
+
+        Use this instead of calling PresetManager::loadPreset() directly:
+        during replaceState() the recipe_preset parameter notifies its
+        listener, which would otherwise overwrite the H2..H8 values the
+        preset author actually stored (with a built-in table, or worse, the
+        user's Custom slot contents). The guard keeps authored harmonics
+        intact, then refreshes the revert/fallback bookkeeping. */
+    bool loadPreset(const juce::String& presetName, const juce::String& packName);
+
     // Public state for the editor
     juce::AudioProcessorValueTreeState apvts;
 
@@ -189,6 +199,7 @@ private:
     void readCurrentH(int engineIdx, std::array<float, 7>& outH) const;
     void writeHParams (int engineIdx, const std::array<float, 7>& inH);
     void writeHParamsRaw01(int engineIdx, const std::array<float, 7>& inH01);
+    void refreshRecipeBookkeeping();
     static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();
 
     double sampleRate = 44100.0;

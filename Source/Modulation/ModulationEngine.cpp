@@ -1,16 +1,23 @@
 // Source/Modulation/ModulationEngine.cpp
 #include "ModulationEngine.h"
+#include <algorithm>
 
 namespace kaigen::phantom
 {
 
-ModulationEngine::ModulationEngine(juce::AudioProcessorValueTreeState& apvtsRef, juce::String prefixStr)
+ModulationEngine::ModulationEngine(juce::AudioProcessorValueTreeState& apvtsRef,
+                                   juce::String prefixStr)
     : apvts(apvtsRef), prefix(std::move(prefixStr))
 {
+    auto initial = std::make_unique<Snapshot>();
+    currentSnapshot.store(initial.get(), std::memory_order_release);
+    retiredSnapshots.push_back(std::move(initial));
 }
 
 void ModulationEngine::addModulator(std::unique_ptr<Modulator> m)
 {
+    // Construction-time only: the audio thread reads `modulators` through
+    // findModulator() without synchronization.
     modulators.push_back(std::move(m));
 }
 
@@ -21,39 +28,85 @@ Modulator* ModulationEngine::findModulator(const juce::String& sourceId) const
     return nullptr;
 }
 
+// ── Snapshot lifetime ─────────────────────────────────────────────────
+
+const ModulationEngine::Snapshot* ModulationEngine::beginRead() const noexcept
+{
+    activeReaders.fetch_add(1, std::memory_order_acq_rel);
+    return currentSnapshot.load(std::memory_order_acquire);
+}
+
+void ModulationEngine::endRead() const noexcept
+{
+    activeReaders.fetch_sub(1, std::memory_order_acq_rel);
+}
+
+void ModulationEngine::publish(std::unique_ptr<Snapshot> next)
+{
+    auto* raw = next.get();
+    retiredSnapshots.push_back(std::move(next));
+    currentSnapshot.store(raw, std::memory_order_release);
+    reclaimRetiredSnapshots();
+}
+
+void ModulationEngine::reclaimRetiredSnapshots()
+{
+    // Message thread only. Readers increment before loading the pointer, so
+    // once the count is zero no one can still be holding a retired snapshot:
+    // a reader that arrives later will load the new current pointer.
+    if (activeReaders.load(std::memory_order_acquire) != 0)
+        return;
+
+    auto* current = currentSnapshot.load(std::memory_order_acquire);
+    retiredSnapshots.erase(
+        std::remove_if(retiredSnapshots.begin(), retiredSnapshots.end(),
+            [current](const std::unique_ptr<Snapshot>& s) { return s.get() != current; }),
+        retiredSnapshots.end());
+}
+
+// ── Routing table ────────────────────────────────────────────────────
+
 bool ModulationEngine::addRouting(const Routing& r)
 {
     if (! r.paramId.startsWith(prefix)) return false;
     if (findModulator(r.sourceId) == nullptr) return false;
 
-    auto current = routingsAtomic.load();
-    auto next = std::make_shared<RoutingsList>(*current);
-    next->push_back(r);
-    routingsAtomic.store(std::shared_ptr<const RoutingsList>(next));
+    auto next = std::make_unique<Snapshot>();
+    next->routes = currentSnapshot.load(std::memory_order_acquire)->routes;
+
+    for (const auto& existing : next->routes)
+        if (existing.sourceId == r.sourceId && existing.paramId == r.paramId)
+            return false;   // duplicate: one routing per source+param pair
+
+    next->routes.push_back(r);
+    publish(std::move(next));
     return true;
 }
 
 void ModulationEngine::removeRouting(const juce::String& sourceId, const juce::String& paramId)
 {
-    auto current = routingsAtomic.load();
-    auto next = std::make_shared<RoutingsList>(*current);
-    next->erase(std::remove_if(next->begin(), next->end(),
+    auto next = std::make_unique<Snapshot>();
+    next->routes = currentSnapshot.load(std::memory_order_acquire)->routes;
+    next->routes.erase(std::remove_if(next->routes.begin(), next->routes.end(),
         [&](const Routing& r) { return r.sourceId == sourceId && r.paramId == paramId; }),
-        next->end());
-    routingsAtomic.store(std::shared_ptr<const RoutingsList>(next));
+        next->routes.end());
+    publish(std::move(next));
 }
 
 void ModulationEngine::clearRoutings()
 {
-    routingsAtomic.store(std::make_shared<const RoutingsList>());
+    publish(std::make_unique<Snapshot>());
 }
 
-bool ModulationEngine::setRoutingDepth(const juce::String& sourceId, const juce::String& paramId, float newDepth)
+bool ModulationEngine::setRoutingDepth(const juce::String& sourceId,
+                                       const juce::String& paramId,
+                                       float newDepth)
 {
-    auto current = routingsAtomic.load();
-    auto next = std::make_shared<RoutingsList>(*current);
+    auto next = std::make_unique<Snapshot>();
+    next->routes = currentSnapshot.load(std::memory_order_acquire)->routes;
+
     bool found = false;
-    for (auto& r : *next)
+    for (auto& r : next->routes)
     {
         if (r.sourceId == sourceId && r.paramId == paramId)
         {
@@ -63,19 +116,25 @@ bool ModulationEngine::setRoutingDepth(const juce::String& sourceId, const juce:
         }
     }
     if (! found) return false;
-    routingsAtomic.store(std::shared_ptr<const RoutingsList>(next));
+
+    publish(std::move(next));
     return true;
 }
 
-ModulationEngine::RoutingsSnapshot ModulationEngine::getRoutingsSnapshot() const noexcept
+ModulationEngine::RoutingsSnapshot ModulationEngine::getRoutingsSnapshot() const
 {
-    return routingsAtomic.load();
+    return std::make_shared<const RoutingsList>(getRoutings());
 }
 
 std::vector<Routing> ModulationEngine::getRoutings() const
 {
-    return *routingsAtomic.load();
+    const auto* snapshot = beginRead();
+    auto copy = snapshot->routes;
+    endRead();
+    return copy;
 }
+
+// ── Value lookup ─────────────────────────────────────────────────────
 
 float ModulationEngine::getModulatedValue(const juce::String& paramId, float base) const
 {
@@ -83,22 +142,23 @@ float ModulationEngine::getModulatedValue(const juce::String& paramId, float bas
 }
 
 float ModulationEngine::getModulatedValue(const juce::String& paramId,
-                                            juce::RangedAudioParameter* param,
-                                            float base) const noexcept
+                                          juce::RangedAudioParameter* param,
+                                          float base) const noexcept
 {
     if (param == nullptr) return base;
 
-    // Cheap early-out when no routings exist (the COMMON case). Avoids
-    // dereferencing range + iterating an empty list — the snapshot load is
-    // a single atomic shared_ptr load, ~10ns.
-    auto snapshot = routingsAtomic.load();
-    if (! snapshot || snapshot->empty()) return base;
+    // Cheap early-out for the common case (no routings at all) without
+    // entering the reader scope.
+    if (currentSnapshot.load(std::memory_order_acquire)->routes.empty())
+        return base;
+
+    const auto* snapshot = beginRead();
 
     const auto& range = param->getNormalisableRange();
     const float span  = range.end - range.start;
 
     float modulated = base;
-    for (const auto& r : *snapshot)
+    for (const auto& r : snapshot->routes)
     {
         if (r.paramId != paramId) continue;
         auto* m = findModulator(r.sourceId);
@@ -108,8 +168,12 @@ float ModulationEngine::getModulatedValue(const juce::String& paramId,
         modulated += effDepth * modVal * span;
     }
 
+    endRead();
+
     return juce::jlimit(range.start, range.end, modulated);
 }
+
+// ── Persistence ──────────────────────────────────────────────────────
 
 juce::ValueTree ModulationEngine::toValueTree() const
 {
@@ -118,9 +182,9 @@ juce::ValueTree ModulationEngine::toValueTree() const
     juce::ValueTree mods("Modulators");
     for (auto& m : modulators) m->writeToTree(mods);
     node.appendChild(mods, nullptr);
+
     juce::ValueTree routes("Routings");
-    auto snapshot = routingsAtomic.load();
-    for (const auto& r : *snapshot) routes.appendChild(r.toValueTree(), nullptr);
+    for (const auto& r : getRoutings()) routes.appendChild(r.toValueTree(), nullptr);
     node.appendChild(routes, nullptr);
     return node;
 }
@@ -133,19 +197,25 @@ void ModulationEngine::fromValueTree(const juce::ValueTree& engineNode)
     auto modsNode = engineNode.getChildWithName("Modulators");
     for (auto& m : modulators) m->readFromTree(modsNode);
 
-    auto next = std::make_shared<RoutingsList>();
+    auto next = std::make_unique<Snapshot>();
     auto routesNode = engineNode.getChildWithName("Routings");
     for (int i = 0; i < routesNode.getNumChildren(); ++i)
     {
         auto child = routesNode.getChild(i);
         if (! child.hasType("Route")) continue;
         Routing r = Routing::fromValueTree(child);
-        // Validate (same as addRouting): correct prefix + known modulator.
+
+        // Validate (same as addRouting): correct prefix, known modulator,
+        // no duplicates.
         if (! r.paramId.startsWith(prefix)) continue;
         if (findModulator(r.sourceId) == nullptr) continue;
-        next->push_back(r);
+        const bool duplicate = std::any_of(next->routes.begin(), next->routes.end(),
+            [&](const Routing& e) { return e.sourceId == r.sourceId && e.paramId == r.paramId; });
+        if (duplicate) continue;
+
+        next->routes.push_back(r);
     }
-    routingsAtomic.store(std::shared_ptr<const RoutingsList>(next));
+    publish(std::move(next));
 }
 
 } // namespace kaigen::phantom

@@ -20,16 +20,25 @@ namespace kaigen::phantom
  *  routing whose paramId doesn't start with the engine's prefix
  *  (constructor parameter, e.g., "a_" or "b_").
  *
- *  Thread-safety: routings are stored in an atomic shared_ptr to an
- *  immutable vector. Message-thread mutators (add/remove/setDepth/clear)
- *  build a new vector and atomic-store the new snapshot. Audio-thread
- *  reads (getModulatedValue) atomic-load the snapshot and iterate;
- *  lock-free.
+ *  Thread-safety: routings live in immutable heap snapshots. The message
+ *  thread builds a new snapshot and publishes it through an atomic raw
+ *  pointer; the audio thread reads it inside a lightweight reader scope.
+ *  Retired snapshots are freed on the message thread only, once no reader
+ *  is inside a scope, so the audio thread never touches a lock and never
+ *  frees memory. (std::atomic<std::shared_ptr> was previously used here,
+ *  but it is spin-lock based on MSVC and the audio thread could drop the
+ *  last reference.)
+ *
+ *  addModulator() is construction-time only (message thread, before
+ *  playback starts).
  */
 class ModulationEngine
 {
 public:
     using RoutingsList = std::vector<Routing>;
+
+    /** UI/test convenience snapshot. This is a COPY of the current routing
+     *  list (safe to keep); the audio path does not use it. */
     using RoutingsSnapshot = std::shared_ptr<const RoutingsList>;
 
     /** Construct.
@@ -42,7 +51,8 @@ public:
     void addModulator(std::unique_ptr<Modulator> m);
 
     /** Returns false if the routing's paramId doesn't match the engine's
-     *  prefix, or if its sourceId doesn't match a known modulator. */
+     *  prefix, its sourceId doesn't match a known modulator, or an
+     *  identical source+param routing already exists. */
     bool addRouting(const Routing& r);
 
     void removeRouting(const juce::String& sourceId, const juce::String& paramId);
@@ -52,19 +62,15 @@ public:
      *  matches sourceId+paramId. */
     bool setRoutingDepth(const juce::String& sourceId, const juce::String& paramId, float newDepth);
 
-    /** Returns a snapshot of the current routing list. Caller can iterate
-     *  safely; the underlying vector is immutable. Subsequent mutations
-     *  produce a new snapshot, not in-place changes. */
-    RoutingsSnapshot getRoutingsSnapshot() const noexcept;
+    /** Returns a copy of the current routing list. */
+    RoutingsSnapshot getRoutingsSnapshot() const;
 
-    /** Convenience: by-value copy of the current snapshot's vector. Use
-     *  sparingly — copies the vector. Prefer getRoutingsSnapshot for hot
-     *  paths. */
+    /** Convenience: by-value copy of the current routing list. */
     std::vector<Routing> getRoutings() const;
 
     /** Lookup the modulated value for a given param. Returns base + Σ
      *  (depth × modulator_value × range) clamped to [min, max]. If no
-     *  routings match, returns base unchanged. */
+     *  routings match, returns base unchanged. Audio-thread safe. */
     float getModulatedValue(const juce::String& paramId, float base) const;
 
     /** Hot-path overload: caller has already resolved the param pointer
@@ -83,10 +89,30 @@ public:
     Modulator* findModulator(const juce::String& sourceId) const;
 
 private:
+    struct Snapshot
+    {
+        RoutingsList routes;
+    };
+
+    // Audio-thread read scope: increments the reader count BEFORE loading the
+    // current pointer, so a concurrent publisher can never free a snapshot
+    // that is about to be used.
+    const Snapshot* beginRead() const noexcept;
+    void endRead() const noexcept;
+
+    void publish(std::unique_ptr<Snapshot> next);
+    void reclaimRetiredSnapshots();
+
     juce::AudioProcessorValueTreeState& apvts;
     juce::String prefix;
     std::vector<std::unique_ptr<Modulator>> modulators;
-    std::atomic<RoutingsSnapshot> routingsAtomic { std::make_shared<const RoutingsList>() };
+
+    std::atomic<const Snapshot*> currentSnapshot { nullptr };
+    mutable std::atomic<int>     activeReaders   { 0 };
+
+    // Message-thread-owned storage for every published snapshot. Entries are
+    // erased only when they are no longer current and no reader is active.
+    std::vector<std::unique_ptr<Snapshot>> retiredSnapshots;
 };
 
 } // namespace kaigen::phantom

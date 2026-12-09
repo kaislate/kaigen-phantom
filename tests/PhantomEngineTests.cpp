@@ -113,7 +113,7 @@ TEST_CASE("PhantomEngine: Phantom Only mode produces silence on silent phantom p
     REQUIRE(peak < 1e-4f);
 }
 
-TEST_CASE("PhantomEngine: Phantom Only mode — no dry leak at user-reported scenario")
+TEST_CASE("PhantomEngine: Phantom Only mode - no dry leak at user-reported scenario")
 {
     // Matches the user's Ableton setup: 80Hz bass input, crossover 134Hz,
     // Phantom Only mode, amount 100%. The 80Hz fundamental is entirely in the

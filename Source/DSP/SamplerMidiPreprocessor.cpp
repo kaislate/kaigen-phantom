@@ -42,6 +42,15 @@ const juce::MidiBuffer& SamplerMidiPreprocessor::process(const juce::MidiBuffer&
             const int offset = juce::jlimit(0, blockSize - 1,
                                             (int) juce::jmax<int64_t>(0, relative));
             outBuffer.addEvent(it->msg, offset);
+
+            // Remember a note-on that just fired so a note-off later in this
+            // same host buffer can be held behind it (otherwise the off is
+            // emitted first and the voice is left stuck on).
+            if (it->msg.isNoteOn())
+                placedThisBlock.push_back({ it->msg.getChannel(),
+                                            it->msg.getNoteNumber(),
+                                            it->triggerSamples });
+
             it = pendingNotes.erase(it);
         }
         else { ++it; }

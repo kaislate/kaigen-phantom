@@ -100,7 +100,7 @@ TEST_CASE("ModulationEngine: getModulatedValue passes base through with no routi
     REQUIRE(modA.getModulatedValue("a_ghost", 75.0f) == 75.0f);
 }
 
-TEST_CASE("ModulationEngine: getModulatedValue applies depth × macro × range", "[modengine]")
+TEST_CASE("ModulationEngine: getModulatedValue applies depth x macro x range", "[modengine]")
 {
     StubModEngineHost proc;
     juce::AudioProcessorValueTreeState apvts(proc, nullptr, "MOD_TEST", makeModEngineTestLayout());

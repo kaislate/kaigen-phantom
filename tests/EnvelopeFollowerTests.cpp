@@ -186,7 +186,7 @@ TEST_CASE("EnvelopeFollower: release decays to 0.1 at exactly the labelled relea
 
 // ─── Attack vs release asymmetry ─────────────────────────────────────────────
 
-TEST_CASE("EnvelopeFollower: slow attack with fast release — shape is asymmetric")
+TEST_CASE("EnvelopeFollower: slow attack with fast release - shape is asymmetric")
 {
     const double sr = 44100.0;
     EnvelopeFollower e;

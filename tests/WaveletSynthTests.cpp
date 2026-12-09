@@ -194,7 +194,7 @@ TEST_CASE("WaveletSynth: slow tracking speed lags significantly on a pitch jump"
 
 // ─── Gate threshold ──────────────────────────────────────────────────────────
 
-TEST_CASE("WaveletSynth: waveset gate — hard gating with RMS and hysteresis")
+TEST_CASE("WaveletSynth: waveset gate - hard gating with RMS and hysteresis")
 {
     // Miya-style: hard gating on waveset RMS energy with 3dB hysteresis.
     // Entire wavesets are admitted (OPEN) or rejected (CLOSED).
