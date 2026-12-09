@@ -51,7 +51,13 @@ add_executable(KaigenPhantomTests
     PhantomSamplerTests.cpp
     ../Source/DSP/SamplerMidiPreprocessor.cpp
     SamplerMidiPreprocessorTests.cpp
+    FactoryPresetLibraryTests.cpp
 )
+
+# The factory preset library test reads the real presets from the source
+# tree (the product target embeds them separately from the test fixture pack).
+target_compile_definitions(KaigenPhantomTests PRIVATE
+    KAIGEN_FACTORY_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../Source/FactoryPacks/Factory")
 
 # Embedded fixture pack used by FactoryPackLoadingTests. This is a TEST-ONLY
 # binary-data target — the product target has its own KaigenFactoryPacks
@@ -86,11 +92,15 @@ foreach(src ${FIXTURE_PACK_FILES})
     list(APPEND STAGED_FACTORY_PACK_FILES ${staged})
 endforeach()
 
-juce_add_binary_data(KaigenFactoryPacks
+# Unique target name: the product target also defines a KaigenFactoryPacks
+# target now that the shipped Factory pack has content. Header name and
+# namespace stay "KaigenFactoryPacks" because PresetManager.cpp includes
+# them by those names; only the CMake target name must be distinct.
+juce_add_binary_data(KaigenFactoryPacksTestFixture
     HEADER_NAME KaigenFactoryPacks.h
     NAMESPACE   KaigenFactoryPacks
     SOURCES     ${STAGED_FACTORY_PACK_FILES})
-target_link_libraries(KaigenPhantomTests PRIVATE KaigenFactoryPacks)
+target_link_libraries(KaigenPhantomTests PRIVATE KaigenFactoryPacksTestFixture)
 target_compile_definitions(KaigenPhantomTests PRIVATE KAIGEN_HAS_FACTORY_PACKS=1)
 
 # Add FactoryPackLoadingTests.cpp to the test sources.

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "../Source/PresetManager.h"
+#include "TestHelpers.h"
 #include "../Source/Parameters.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -42,7 +43,8 @@ public:
 
 TEST_CASE("FactoryPackLoading: embedded TestPack is discovered", "[factory-pack]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packs = pm.getAllPacks();
@@ -58,7 +60,8 @@ TEST_CASE("FactoryPackLoading: embedded TestPack is discovered", "[factory-pack]
 
 TEST_CASE("FactoryPackLoading: embedded preset appears in getAllPresets", "[factory-pack]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto all = pm.getAllPresets();
@@ -76,16 +79,18 @@ TEST_CASE("FactoryPackLoading: embedded preset appears in getAllPresets", "[fact
 TEST_CASE("FactoryPackLoading: loadPreset reads from embedded data", "[factory-pack]")
 {
     // Build a minimal APVTS matching the live state type name. The embedded
-    // TestPack/Empty.fxp was authored with type "KaigenPhantomState" so the
-    // tree-type check at the bottom of loadPreset will accept it.
+    // TestPack/Empty.fxp was authored with type "PHANTOM_STATE" (the same
+    // root type the production plugin uses) so the tree-type check at the
+    // bottom of loadPreset will accept it.
     StubLoadProcessor dummyProc;
-    juce::AudioProcessorValueTreeState apvts(dummyProc, nullptr, "KaigenPhantomState", {});
+    juce::AudioProcessorValueTreeState apvts(dummyProc, nullptr, "PHANTOM_STATE", {});
 
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const bool ok = pm.loadPreset(apvts, "Empty", "TestPack");
     REQUIRE(ok);
-    CHECK(apvts.state.getType().toString() == "KaigenPhantomState");
+    CHECK(apvts.state.getType().toString() == "PHANTOM_STATE");
     CHECK(apvts.state.getChildWithName("Metadata").isValid());
 }

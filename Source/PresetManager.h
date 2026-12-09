@@ -81,6 +81,9 @@ class PresetManager : public juce::Timer,
 {
 public:
     PresetManager();
+    /** Test/embedding constructor: use `presetsRoot` instead of the
+     *  per-user application-data location. */
+    explicit PresetManager(juce::File presetsRoot);
     ~PresetManager() override;
 
     // Create directories, scan the disk, load favorites index.
@@ -249,6 +252,9 @@ private:
     std::map<juce::String, std::vector<PresetInfo>> allPresets;
     std::map<juce::String, PackInfo> packs;  // keyed by folder name
     std::set<juce::String> favorites;        // keys: "packName/presetName"
+
+    /** Non-empty in tests/embedded use: overrides the per-user location. */
+    juce::File presetsRootOverride;
 
     /** Snapshot of last-modified times per pack directory, used by the
      *  filesystem-watcher Timer to detect external changes. */
