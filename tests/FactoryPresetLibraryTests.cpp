@@ -17,6 +17,7 @@
 
 #include "../Source/Parameters.h"
 #include "../Source/PresetManager.h"
+#include "TestHelpers.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <set>
@@ -194,5 +195,48 @@ TEST_CASE ("Every factory preset metadata type is a known browser type",
         const auto type = meta.getProperty ("type", "Experimental").toString();
         INFO ("preset: " << p.file.getFileName() << " type: " << type);
         CHECK (validTypes.contains (type));
+    }
+}
+
+TEST_CASE ("Every factory preset loads through PresetManager into a real APVTS",
+           "[factory-presets]")
+{
+    // Isolated presets root (never the user's APPDATA folder).
+    TempPresetRoot tmpRoot;
+
+    StubPresetProcessor stub;
+    juce::AudioProcessorValueTreeState apvts (stub, nullptr, "PHANTOM_STATE",
+                                             createParameterLayout());
+
+    // Seed the isolated Factory pack with the shipped preset files so the
+    // normal scan/load path (metadata parse -> migration -> type check ->
+    // replaceState) runs exactly as it does in the plugin.
+    auto factoryDir = factoryPresetDir();
+    auto destDir = tmpRoot.root.getChildFile ("Factory");
+    REQUIRE (destDir.createDirectory().wasOk());
+
+    std::vector<std::pair<juce::String, juce::File>> presets;
+    for (const auto& f : factoryDir.findChildFiles (juce::File::findFiles, false, "*.fxp"))
+    {
+        const auto dest = destDir.getChildFile (f.getFileName());
+        REQUIRE (f.copyFileTo (dest));
+
+        auto xml = juce::parseXML (dest);
+        REQUIRE (xml != nullptr);
+        auto tree = juce::ValueTree::fromXml (*xml);
+        auto meta = tree.getChildWithName ("Metadata");
+        presets.push_back ({ meta.getProperty ("name").toString(), dest });
+    }
+    REQUIRE (presets.size() >= 50);
+
+    PresetManager pm (tmpRoot.root);
+    pm.initialize();
+
+    for (const auto& [name, file] : presets)
+    {
+        INFO ("preset: " << file.getFileName());
+        REQUIRE (pm.loadPreset (apvts, name, "Factory"));
+        // Metadata survives the load inside the APVTS state.
+        CHECK (apvts.state.getChildWithName ("Metadata").isValid());
     }
 }
