@@ -611,7 +611,7 @@ void PresetBrowser::loadPresetAt(int rowIndex)
     if (rowIndex < 0 || rowIndex >= (int) rows.size()) return;
     const auto& r = rows[(size_t) rowIndex];
     if (r.isHeader) return;
-    if (processor.getPresetManager().loadPreset(apvts, r.name, r.pack))
+    if (processor.loadPreset(r.name, r.pack))
     {
         if (onPresetSelected) onPresetSelected(r.name, r.pack);
         setVisible(false);

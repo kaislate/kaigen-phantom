@@ -19,12 +19,17 @@ TopBar::TopBar(PhantomProcessor& p, juce::AudioProcessorValueTreeState& a)
     settingsBtn = std::make_unique<HeaderButton>(HeaderButton::Icon::Settings);
     advancedBtn = std::make_unique<HeaderButton>(a, ParamID::ADVANCED_OPEN,
                                                   HeaderButton::Icon::AdvancedChevron);
+    helpBtn     = std::make_unique<HeaderButton>(HeaderButton::Icon::Help);
     addAndMakeVisible(*bypassBtn);
     addAndMakeVisible(*settingsBtn);
     addAndMakeVisible(*advancedBtn);
+    addAndMakeVisible(*helpBtn);
 
     settingsBtn->onClick = [this] {
         if (onSettingsRequested) onSettingsRequested();
+    };
+    helpBtn->onClick = [this] {
+        if (onHelpRequested) onHelpRequested();
     };
 }
 
@@ -96,6 +101,7 @@ void TopBar::resized()
 
     if (advancedBtn) { rx -= btnSize; advancedBtn->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
     if (settingsBtn) { rx -= btnSize; settingsBtn->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
+    if (helpBtn)     { rx -= btnSize; helpBtn    ->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
     if (bypassBtn)   { rx -= btnSize; bypassBtn  ->setBounds(rx, btnY, btnSize, btnSize); rx -= 12; }
 
     rx -= ModeTogglePill::kNaturalWidth;
@@ -114,7 +120,7 @@ void TopBar::resized()
     constexpr int kPhantomReserve = 240 + 16 + 12;   // logo bounds + 12 px gap
     const int selectorLeft  = kPhantomReserve;
     const int selectorRight = rx - 16;                // 16 px gap before engine tabs
-    const int selectorW     = juce::jmax(380, selectorRight - selectorLeft);
+    const int selectorW     = juce::jmax(364, selectorRight - selectorLeft);
     presetSelector.setBounds(selectorLeft, 0, selectorW, area.getHeight());
 }
 

@@ -134,7 +134,7 @@ void PresetSelector::prevPreset()
     if (idx < 0) idx = 0;
     else idx = (idx == 0) ? (int) flat.size() - 1 : idx - 1;
     const auto& [pack, name] = flat[(size_t) idx];
-    processor.getPresetManager().loadPreset(apvts, name, pack);
+    processor.loadPreset(name, pack);
     setCurrentPreset(name, pack);
 }
 
@@ -146,7 +146,7 @@ void PresetSelector::nextPreset()
     if (idx < 0) idx = 0;
     else idx = (idx + 1) % (int) flat.size();
     const auto& [pack, name] = flat[(size_t) idx];
-    processor.getPresetManager().loadPreset(apvts, name, pack);
+    processor.loadPreset(name, pack);
     setCurrentPreset(name, pack);
 }
 
@@ -221,7 +221,7 @@ void PresetSelector::resized()
     constexpr int gapWide    =  8;
     constexpr int gapTight   =  2;
     constexpr int heartW     = 22;   // bumped 16 → 22 to fit the larger heart glyph
-    constexpr int pillW      = 260;    // CSS spec min-width
+    constexpr int pillW      = 250;    // was 260; trimmed so the selector still fits beside the extra help button
 
     const int totalW = glyphW + gapWide                    // ||| + gap
                      + pillW  + gapWide                    // pill + gap

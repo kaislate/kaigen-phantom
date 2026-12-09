@@ -47,12 +47,20 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseDown(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
     void visibilityChanged() override;
 
 private:
     void rebuildList();
     void applyCategoryFilter();
     void loadPresetAt(int filteredIdx);
+
+    // ── Scrolling ────────────────────────────────────────────────────
+    int  visibleRowCount() const noexcept;
+    int  rowIndexAt(juce::Point<int> pos) const noexcept;   // -1 when not on a row
+    void clampScroll();
+
+    int scrollOffset { 0 };   // first visible row in filteredPresets
 
     /** Sidebar entry. Filtering happens by `kind`:
      *    All        — every preset.

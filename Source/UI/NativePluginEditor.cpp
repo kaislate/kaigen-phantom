@@ -99,6 +99,17 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
         settingsOverlay.setVisible(false);
     };
 
+    // Tutorial overlay — full-editor guided tour, hidden by default.
+    // Shown on demand from the top-bar ? button, and once on first run
+    // (tutorialCompleted lives in EditorViewState).
+    addAndMakeVisible(tutorialOverlay);
+    tutorialOverlay.setVisible(false);
+    tutorialOverlay.onFinished = [this] {
+        tutorialOverlay.setVisible(false);
+        markTutorialCompleted();
+    };
+    topBar.onHelpRequested = [this] { showTutorial(); };
+
     // Pack-animations preference lives in EditorViewState (not APVTS).
     // Sync the toggle on construction and persist user changes back to
     // the processor; broadcasting causes PresetBrowser to update its
@@ -201,6 +212,73 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
                                                     juce::Colour(0xff00aa00));
     addAndMakeVisible(*dspStatusTag);
     dspStatusTag->toFront(false);
+
+    // First-run tour. Deferred one message loop so the editor has real bounds
+    // when the overlay computes its spotlight rectangles.
+    if (! processor.getEditorView().tutorialCompleted)
+        juce::MessageManager::callAsync(
+            [safe = juce::Component::SafePointer<NativePluginEditor>(this)]
+            {
+                if (safe != nullptr) safe->showTutorial();
+            });
+}
+
+void NativePluginEditor::showTutorial()
+{
+    // Targets are the live layout regions, so the spotlight follows the
+    // actual component bounds rather than hard-coded rectangles.
+    std::vector<TutorialOverlay::Step> steps = {
+        { nullptr,
+          "Welcome to Kaigen Phantom",
+          "Kaigen Phantom is a wavelet resynthesis effect for bass and low-end material. It detects the pitch of everything below the Crossover, then rebuilds that band from the harmonics you shape on the recipe wheel. The high band passes through untouched. This tour takes about a minute; skip it and reopen it anytime with the ? button." },
+        { &topBar.getPresetSelector(),
+          "Preset library",
+          "The glass pill is your preset library: click it for the quick picker, or the ||| glyph for the full browser with search, favorites and pack covers. The up/down arrows step through presets, the heart favorites the current one, and the save glyph stores your sound in the User pack." },
+        { &topBar.getEngineTabs(),
+          "Two engines, one editor",
+          "Phantom runs two complete engines, A and B. A/B chooses which one the editor shows; LINK mirrors every edit to both. Use EFFECT for harmonic shaping of the low band, and RESYN to rebuild it from detected pitch - that is where the wheel, gate and wavelet controls come alive." },
+        { &leftPanel,
+          "The recipe wheel",
+          "Each spoke is a harmonic H2-H8 of the detected fundamental. Drag spokes to taste, or jump to Warm / Aggr / Hollow / Dense / Stable / Weird. The pills under the wheel store your own recipes in three Custom slots." },
+        { &leftPanel,
+          "Ghost, crossover & strength",
+          "Ghost decides how the processed band is mixed back: Replace (100% wet), Combine (dry + phantom) or Phantom Only. Crossover sets where processing starts - raise it to leave more of the original low end alone. Strength scales the synthesised harmonics." },
+        { &leftPanel,
+          "Filters",
+          "LPF and HPF shape the synth output only, never your dry signal. The chain button moves both filters together. Start with the 12 dB slope; 24 dB is for carving out a narrow band." },
+        { &rightPanel,
+          "Harmonics & levels",
+          "Saturation adds even-harmonic drive, Shape drives the waveform from sine toward square, and Skip thins out wavesets for a grittier pulse. The Levels card handles input/output gain, auto-gain, the reverb send (and whether reverb hears only the phantom signal) plus meters." },
+        { &rightPanel,
+          "Visualizers & sampler",
+          "The spectrum shows input, output and the synth-only contribution; the oscilloscope shows the live waveform. The sampler strip turns Phantom into a MIDI-playable instrument - load a sample there and set the input source to Sampler." },
+        { &rightPanel,
+          "Advanced controls",
+          "The chevron in the top bar opens the advanced card: wavelet length, gate, pitch-tracking speed, punch/envelope and binaural width. These decide how cleanly the engine tracks and how much character it adds. docs/sound-design-guide.md has safe starting values." },
+        { &modulationPanel,
+          "Modulation",
+          "Macros 1-4 are drag-to-set modulation sources. Expand MODULATIONS for the full slot row, or MATRIX to route a macro to any parameter with a depth. The LFO and Random slots are placeholders for a later update." },
+        { &modulationPanel,
+          "Morph",
+          "The Morph slot crossfades engine A into engine B - build two very different engines and blend them. A classic move: keep A clean and push B aggressive, then ride Morph." },
+        { &topBar,
+          "You're set",
+          "That is the tour. Start from a factory preset and change one thing at a time. The ? button reopens this tour, and the sound-design guide under docs/ covers clean-sound troubleshooting in depth. Have fun!" },
+    };
+
+    tutorialOverlay.setSteps (std::move (steps));
+    tutorialOverlay.setBounds (getLocalBounds());
+    tutorialOverlay.toFront (false);
+    tutorialOverlay.start (0);
+}
+
+void NativePluginEditor::markTutorialCompleted()
+{
+    auto state = processor.getEditorView();
+    if (state.tutorialCompleted) return;
+    state.tutorialCompleted = true;
+    processor.setEditorView (state);
+    processor.updateHostDisplay();
 }
 
 void NativePluginEditor::changeListenerCallback(juce::ChangeBroadcaster* source)
@@ -265,6 +343,7 @@ void NativePluginEditor::resized()
     presetDropdown .setBounds(getLocalBounds());
     matrixView     .setBounds(getLocalBounds());
     settingsOverlay.setBounds(getLocalBounds());
+    tutorialOverlay.setBounds(getLocalBounds());
 
     // DSP status tag overlay at top-right corner — 2 px from the edges.
     if (dspStatusTag)

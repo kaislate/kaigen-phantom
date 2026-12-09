@@ -73,6 +73,7 @@ void LeftPanel::setEnginePrefix(const juce::String& activePrefix,
     ghostModeToggle  .setEnginePrefix(activePrefix, mirrorPrefix);
     filterSlopeToggle.setEnginePrefix(activePrefix, mirrorPrefix);
     recipePresetSelector.setEnginePrefix(activePrefix, mirrorPrefix);
+    recipeWheel      .setEnginePrefix(activePrefix, mirrorPrefix);
 }
 
 void LeftPanel::sliderValueChanged(juce::Slider* s)

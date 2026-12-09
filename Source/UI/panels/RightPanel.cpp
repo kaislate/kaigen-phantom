@@ -2,6 +2,7 @@
 #include "RightPanel.h"
 #include "../Theme.h"
 #include "../../PluginProcessor.h"
+#include "../../Parameters.h"
 
 namespace kaigen::phantom
 {
@@ -170,18 +171,44 @@ RightPanel::RightPanel(juce::AudioProcessorValueTreeState& a, PhantomProcessor& 
         }
     }
 
+    // ADVANCED_OPEN drives the card from both the top-bar chevron and the
+    // eye button; initialise from whatever the host restored.
+    advancedExpanded = apvts.getRawParameterValue(ParamID::ADVANCED_OPEN)->load() > 0.5f;
     advancedToggle.setIsOpen(advancedExpanded);
+    for (auto& mk : miniKnobs)
+        mk->setVisible(advancedExpanded);
     advancedToggle.onToggle = [this](bool open) {
         advancedExpanded = open;
+        if (auto* p = apvts.getParameter(ParamID::ADVANCED_OPEN))
+            p->setValueNotifyingHost(p->convertTo0to1(open ? 1.0f : 0.0f));
         for (auto& mk : miniKnobs)
             mk->setVisible(advancedExpanded);
         resized();  // recompute visualizer bounds based on new state
         repaint();
     };
     addAndMakeVisible(advancedToggle);
+    apvts.addParameterListener(ParamID::ADVANCED_OPEN, this);
 }
 
-RightPanel::~RightPanel() = default;
+RightPanel::~RightPanel()
+{
+    apvts.removeParameterListener(ParamID::ADVANCED_OPEN, this);
+}
+
+void RightPanel::parameterChanged(const juce::String& parameterID, float newValue)
+{
+    if (parameterID != ParamID::ADVANCED_OPEN) return;
+
+    const bool open = newValue > 0.5f;
+    if (open == advancedExpanded) return;
+
+    advancedExpanded = open;
+    advancedToggle.setIsOpen(open);
+    for (auto& mk : miniKnobs)
+        mk->setVisible(open);
+    resized();
+    repaint();
+}
 
 void RightPanel::paint(juce::Graphics& g)
 {

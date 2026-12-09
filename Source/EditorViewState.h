@@ -12,6 +12,7 @@ struct EditorViewState
 {
     bool useNativeEditor       { false };
     bool packAnimationsEnabled { true };   // GIF cover playback in PresetBrowser
+    bool tutorialCompleted     { false };  // first-run tour was finished or skipped
 };
 
 inline void writeEditorViewToTree(juce::ValueTree& parent, const EditorViewState& s)
@@ -19,6 +20,7 @@ inline void writeEditorViewToTree(juce::ValueTree& parent, const EditorViewState
     juce::ValueTree node("EditorView");
     node.setProperty("useNativeEditor",       s.useNativeEditor,       nullptr);
     node.setProperty("packAnimationsEnabled", s.packAnimationsEnabled, nullptr);
+    node.setProperty("tutorialCompleted",     s.tutorialCompleted,     nullptr);
     parent.appendChild(node, nullptr);
 }
 
@@ -31,6 +33,8 @@ inline EditorViewState readEditorViewFromTree(const juce::ValueTree& parent)
         s.useNativeEditor = (bool) node.getProperty("useNativeEditor");
     if (node.hasProperty("packAnimationsEnabled"))
         s.packAnimationsEnabled = (bool) node.getProperty("packAnimationsEnabled");
+    if (node.hasProperty("tutorialCompleted"))
+        s.tutorialCompleted = (bool) node.getProperty("tutorialCompleted");
     return s;
 }
 

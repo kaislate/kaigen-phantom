@@ -21,7 +21,8 @@ class PhantomProcessor;
 namespace kaigen::phantom
 {
 
-class RightPanel : public juce::Component
+class RightPanel : public juce::Component,
+                   private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     RightPanel(juce::AudioProcessorValueTreeState& apvts, PhantomProcessor& processor);
@@ -36,6 +37,10 @@ public:
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
+
+    /** ADVANCED_OPEN is the single source of truth for the advanced card's
+     *  expanded state, shared with the top-bar chevron. */
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
 
     // Sub-section inset card bounds — computed in resized(), used in paint().
     juce::Rectangle<int> harmonicCardBounds;

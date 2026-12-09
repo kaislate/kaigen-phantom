@@ -520,8 +520,7 @@ juce::WebBrowserComponent::Options PhantomEditor::buildWebViewOptions(PhantomEdi
                     {
                         if (auto* ed = weakSelf.getComponent())
                         {
-                            ed->processor.getPresetManager().loadPreset(
-                                ed->processor.apvts, presetName, packName);
+                            ed->processor.loadPreset(presetName, packName);
                         }
                     });
 

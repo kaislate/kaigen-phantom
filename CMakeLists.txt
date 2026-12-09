@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(KaigenPhantom VERSION 0.1.0)
 
+# Register tests at the top level so `ctest --test-dir build` discovers the
+# suites in tests/ (they are added there via include(CTest)).
+enable_testing()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -80,6 +84,7 @@ target_sources(KaigenPhantom PRIVATE
     Source/UI/panels/ModulationPanel.cpp
     Source/UI/panels/MatrixView.cpp
     Source/UI/panels/SettingsOverlay.cpp
+    Source/UI/panels/TutorialOverlay.cpp
     Source/UI/panels/CoverEditorOverlay.cpp
     Source/Engines/BinauralStage.cpp
     Source/Engines/BassExtractor.cpp
