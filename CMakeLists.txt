@@ -262,6 +262,16 @@ target_include_directories(KaigenPhantom PRIVATE Source)
 # Signalsmith Stretch — MIT-licensed pitch/time stretcher used by the
 # sampler's Complex warp mode. Header-only, depends on signalsmith-linear
 # which their CMakeLists fetches via FetchContent on first configure.
+#
+# On Apple, signalsmith defaults to the Accelerate FFT backend, which pulls
+# in Carbon/CoreServices headers. Their `Component` typedef then collides
+# with juce::Component under `using namespace juce` (macOS build error:
+# "reference to 'Component' is ambiguous"). The portable FFT is plenty fast
+# for a sampler, so opt out on Apple before the subdirectory configures it.
+if(APPLE)
+    set(SIGNALSMITH_USE_ACCELERATE OFF CACHE BOOL
+        "signalsmith: use the Accelerate framework (disabled: clashes with JUCE on macOS)" FORCE)
+endif()
 add_subdirectory(third_party/signalsmith-stretch)
 target_link_libraries(KaigenPhantom PRIVATE signalsmith-stretch)
 
