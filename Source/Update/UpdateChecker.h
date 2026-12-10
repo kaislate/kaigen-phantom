@@ -85,6 +85,22 @@ public:
         Empty means update checking is not configured. */
     static juce::String getManifestUrl();
 
+    /** Hex SHA-1 thumbprint of the certificate allowed to sign update
+        manifests (KAIGEN_UPDATE_SIGNER_THUMBPRINT). Empty = no pinning. */
+    static juce::String getPinnedSignerThumbprint();
+
+    /** Verifies an opaque CMS/PKCS#7 signature and extracts the signed
+        content into `contentOut`.
+
+        The signer certificate must match `pinnedSha1Thumbprint` (hex) and
+        the signature itself must verify. Deliberately does NOT require the
+        certificate to be trusted by the OS chain: the pin is the trust
+        anchor, which is what makes self-signed certificates usable here.
+        Returns false on unsupported platforms. */
+    static bool verifyCmsSignature (const juce::MemoryBlock& signature,
+                                    const juce::String& pinnedSha1Thumbprint,
+                                    juce::MemoryBlock& contentOut);
+
     /** Where verified updates are staged:
         <user app data>/Kaigen/KaigenPhantom/Updates */
     static juce::File getUpdateStagingDir();
@@ -93,6 +109,14 @@ public:
         called on the message thread. */
     void checkForUpdate (const juce::URL& manifestUrl,
                          std::function<void (CheckOutcome)> onFinished);
+
+    /** Like checkForUpdate, but fetches `<manifestUrl>.sig` (a detached
+        opaque CMS signature of the manifest), verifies it against
+        `pinnedSha1Thumbprint`, and parses the manifest from the VERIFIED
+        content. Use this whenever a pin is configured. */
+    void checkForUpdateSigned (const juce::URL& manifestUrl,
+                               const juce::String& pinnedSha1Thumbprint,
+                               std::function<void (CheckOutcome)> onFinished);
 
     /** Downloads `m.downloadUrl` into `destDir`, verifies the SHA-256 and
         calls back (message thread) with the file, or an empty File on any

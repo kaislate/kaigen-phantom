@@ -86,10 +86,16 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
         setUpdateStatus("checking...");
 
         juce::Component::SafePointer<SettingsOverlay> safe(this);
-        updateChecker.checkForUpdate(juce::URL(url), [safe](UpdateChecker::CheckOutcome o)
+        auto onOutcome = [safe](UpdateChecker::CheckOutcome o)
         {
             if (safe != nullptr) safe->handleCheckOutcome(std::move(o));
-        });
+        };
+
+        const auto pin = UpdateChecker::getPinnedSignerThumbprint();
+        if (pin.isNotEmpty())
+            updateChecker.checkForUpdateSigned(juce::URL(url), pin, std::move(onOutcome));
+        else
+            updateChecker.checkForUpdate(juce::URL(url), std::move(onOutcome));
     };
 
     downloadUpdateBtn.onClick = [this]

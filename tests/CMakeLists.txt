@@ -59,7 +59,8 @@ add_executable(KaigenPhantomTests
 # The factory preset library test reads the real presets from the source
 # tree (the product target embeds them separately from the test fixture pack).
 target_compile_definitions(KaigenPhantomTests PRIVATE
-    KAIGEN_FACTORY_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../Source/FactoryPacks/Factory")
+    KAIGEN_FACTORY_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../Source/FactoryPacks/Factory"
+    KAIGEN_UPDATE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/update")
 
 # Embedded fixture pack used by FactoryPackLoadingTests. This is a TEST-ONLY
 # binary-data target — the product target has its own KaigenFactoryPacks

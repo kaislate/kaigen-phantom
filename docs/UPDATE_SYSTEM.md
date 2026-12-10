@@ -59,19 +59,32 @@ variable overrides the baked-in value at runtime (e.g. point it at
 | Layer | Purpose |
 |---|---|
 | HTTPS for manifest + download | Prevents in-transit tampering; the practical trust anchor. |
+| CMS signature over the manifest, pinned certificate | `latest.json.sig` is verified in-process against `KAIGEN_UPDATE_SIGNER_THUMBPRINT`; the manifest is parsed from the **verified** content, so a compromised server alone cannot publish an update. |
 | SHA-256 from the manifest | A corrupted/partial download can never be staged as installable. |
 | Authenticode signature | Release binaries are signed with Kaigen's certificate (`KAIGEN_SIGN_CERT` / `KAIGEN_SIGN_THUMBPRINT`). |
 
+Signing a manifest (certificate private key stays in the store):
+
+```powershell
+./tools/sign_update_manifest.ps1 -Manifest latest.json `
+    -Thumbprint 7F5984F10AC041F9D435B1E2604A7404C416DCA8
+# writes latest.json.sig next to it
+```
+
+The pin is compiled in:
+
+```powershell
+cmake -S . -B build -DKAIGEN_UPDATE_SIGNER_THUMBPRINT=<sha1>
+# empty pin = hash-only checking (no signature required)
+```
+
 Limits worth knowing:
 
-- A hash delivered by the same server protects against corruption and
-  partial downloads, not a fully compromised server. If that matters, the
-  next step is a detached signature over the manifest with a key pinned in
-  the binary (`UpdateChecker` has a clean extension point for it).
-- The current certificate is **self-signed** (no purchased CA cert). Windows
-  will show it as untrusted on other machines; it identifies the signer but
-  does not establish trust. A CA-issued (ideally EV) certificate is what
-  earns SmartScreen reputation for public distribution.
+- The certificate is **self-signed** (no purchased CA cert). The updater
+  deliberately does not require OS chain trust: the pinned thumbprint is the
+  trust anchor. Windows will still show the release binaries as untrusted on
+  other machines; a CA-issued (ideally EV) certificate is what earns
+  SmartScreen reputation for public distribution.
 - The private key lives in the developer machine's certificate store and
   must never be committed. See `README.md` → Release signing.
 
@@ -81,12 +94,13 @@ Limits worth knowing:
 2. Build and sign: `cmake --build build --config Release` (signing configured).
 3. Upload the signed bundle artefact.
 4. Compute the hash: `Get-FileHash <file> -Algorithm SHA256`.
-5. Publish a new `latest.json` with the version, URL, hash and notes.
-6. Keep old manifests/binaries around if you want rollback.
+5. Write `latest.json` with the version, URL, hash and notes.
+6. Sign the manifest: `./tools/sign_update_manifest.ps1 -Manifest latest.json -Thumbprint <sha1>`.
+7. Publish `latest.json` **and** `latest.json.sig` together.
+8. Keep old manifests/binaries around if you want rollback.
 
 ## Roadmap
 
-- Detached manifest signature with a pinned public key.
 - One-click install helper that waits for the DAW to exit, swaps the binary
   and relaunches.
 - Delta updates / background pre-download (with explicit consent).

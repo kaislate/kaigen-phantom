@@ -54,3 +54,36 @@ TEST_CASE("UpdateChecker: sha256OfFile", "[update]")
     tmp.deleteFile();
     CHECK (UpdateChecker::sha256OfFile (tmp).isEmpty());
 }
+
+#if JUCE_WINDOWS
+TEST_CASE("UpdateChecker: accepts only the pinned CMS signer", "[update]")
+{
+    const juce::File dir (KAIGEN_UPDATE_FIXTURE_DIR);
+    const auto sigFile      = dir.getChildFile ("manifest.json.p7s");
+    const auto manifestFile = dir.getChildFile ("manifest.json");
+    REQUIRE (sigFile.existsAsFile());
+    REQUIRE (manifestFile.existsAsFile());
+
+    juce::MemoryBlock sig;
+    REQUIRE (sigFile.loadFileAsData (sig));
+
+    // The fixture is signed by the Kaigen certificate.
+    juce::MemoryBlock content;
+    REQUIRE (UpdateChecker::verifyCmsSignature (
+        sig, "7F5984F10AC041F9D435B1E2604A7404C416DCA8", content));
+
+    CHECK (juce::String::fromUTF8 ((const char*) content.getData(), (int) content.getSize())
+           == manifestFile.loadFileAsString());
+
+    // A valid signature from a different certificate is refused.
+    juce::MemoryBlock ignored;
+    CHECK_FALSE (UpdateChecker::verifyCmsSignature (
+        sig, "0000000000000000000000000000000000000000", ignored));
+
+    // Tampered signature bytes fail the cryptographic check.
+    juce::MemoryBlock tampered = sig;
+    static_cast<juce::uint8*> (tampered.getData())[tampered.getSize() / 2] ^= 0xFF;
+    CHECK_FALSE (UpdateChecker::verifyCmsSignature (
+        tampered, "7F5984F10AC041F9D435B1E2604A7404C416DCA8", ignored));
+}
+#endif

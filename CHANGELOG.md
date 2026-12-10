@@ -21,9 +21,12 @@
 - **In-app update check + downloader** (Settings → UPDATES): fetches an
   HTTPS JSON manifest, compares dotted versions, downloads the update on a
   worker thread, verifies its SHA-256 before staging it under the user data
-  folder, and reveals it for manual install. User-initiated only (no
-  background check, no telemetry). Configure the manifest URL with
-  `-DKAIGEN_UPDATE_MANIFEST_URL=...`; see `docs/UPDATE_SYSTEM.md`.
+  folder, and reveals it for manual install. When a signer pin is configured,
+  the manifest itself must carry a valid CMS signature from the pinned
+  certificate and is parsed from the verified content, so a compromised
+  server alone cannot publish an update. User-initiated only (no background
+  check, no telemetry). Configure with `-DKAIGEN_UPDATE_MANIFEST_URL=...` and
+  `-DKAIGEN_UPDATE_SIGNER_THUMBPRINT=...`; see `docs/UPDATE_SYSTEM.md`.
 - **Native guided tour.** A `?` button in the top bar opens a step-by-step
   overlay that spotlights each editor region (preset library, engine tabs,
   recipe wheel, ghost/filters, harmonics/levels, visualizers, advanced

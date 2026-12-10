@@ -73,11 +73,21 @@ juce_add_plugin(KaigenPhantom
 set(KAIGEN_UPDATE_MANIFEST_URL "" CACHE STRING
     "HTTPS URL of the update manifest (empty = update check disabled)")
 
+# SHA-1 thumbprint of the certificate allowed to sign update manifests.
+# Public information: the signature carries the certificate, the binary only
+# pins its identity. Empty disables signature pinning.
+set(KAIGEN_UPDATE_SIGNER_THUMBPRINT "7F5984F10AC041F9D435B1E2604A7404C416DCA8" CACHE STRING
+    "SHA-1 thumbprint of the pinned update-signing certificate")
+
 juce_generate_juce_header(KaigenPhantom)
 
 if(KAIGEN_UPDATE_MANIFEST_URL)
     target_compile_definitions(KaigenPhantom PRIVATE
         KAIGEN_UPDATE_MANIFEST_URL="${KAIGEN_UPDATE_MANIFEST_URL}")
+endif()
+if(KAIGEN_UPDATE_SIGNER_THUMBPRINT)
+    target_compile_definitions(KaigenPhantom PRIVATE
+        KAIGEN_UPDATE_SIGNER_THUMBPRINT="${KAIGEN_UPDATE_SIGNER_THUMBPRINT}")
 endif()
 
 # ── Optional Authenticode signing ─────────────────────────────────────────
