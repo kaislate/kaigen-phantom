@@ -297,3 +297,30 @@ target_link_libraries(KaigenPhantom
 )
 
 add_subdirectory(tests)
+
+# ── Developer screenshot harness (offscreen editor render) ───────────────
+# Not part of the product or the test suite; enable explicitly:
+#   cmake -S . -B build -DKAIGEN_BUILD_SCREENSHOT_TOOL=ON
+option(KAIGEN_BUILD_SCREENSHOT_TOOL "Build the offscreen screenshot harness" OFF)
+if(KAIGEN_BUILD_SCREENSHOT_TOOL)
+    juce_add_console_app(KaigenScreenshot PRODUCT_NAME "Kaigen Screenshot")
+
+    target_sources(KaigenScreenshot PRIVATE tools/screenshot/ScreenshotHarness.cpp)
+
+    target_link_libraries(KaigenScreenshot
+        PRIVATE
+            KaigenPhantom
+            PhantomNativeAssets
+            signalsmith-stretch
+            juce::juce_audio_utils
+            juce::juce_gui_basics)
+
+    target_include_directories(KaigenScreenshot PRIVATE
+        Source
+        ${CMAKE_BINARY_DIR}/KaigenPhantom_artefacts/JuceLibraryCode)
+
+    target_compile_definitions(KaigenScreenshot PRIVATE
+        JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+        JUCE_USE_CURL=0
+        JUCE_DONT_DECLARE_PROJECTINFO=1)
+endif()
