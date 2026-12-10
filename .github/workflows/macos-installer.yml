@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
 
     steps:
@@ -50,3 +50,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${GITHUB_REF_NAME}" dist/*.pkg --clobber
+
