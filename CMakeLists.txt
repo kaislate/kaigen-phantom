@@ -67,7 +67,18 @@ juce_add_plugin(KaigenPhantom
     VST3_CATEGORIES           "Fx" "Tools"
 )
 
+# Where the plugin looks for update manifests. Empty disables the in-app
+# check (the Settings row then reports "not configured"). The manifest is
+# plain JSON served over HTTPS; see docs/UPDATE_SYSTEM.md.
+set(KAIGEN_UPDATE_MANIFEST_URL "" CACHE STRING
+    "HTTPS URL of the update manifest (empty = update check disabled)")
+
 juce_generate_juce_header(KaigenPhantom)
+
+if(KAIGEN_UPDATE_MANIFEST_URL)
+    target_compile_definitions(KaigenPhantom PRIVATE
+        KAIGEN_UPDATE_MANIFEST_URL="${KAIGEN_UPDATE_MANIFEST_URL}")
+endif()
 
 # ── Optional Authenticode signing ─────────────────────────────────────────
 if(WIN32 AND (KAIGEN_SIGN_CERT OR KAIGEN_SIGN_THUMBPRINT))
@@ -166,6 +177,7 @@ target_sources(KaigenPhantom PRIVATE
     Source/DSP/SingleKnobReverb.cpp
     Source/DSP/PhantomSampler.cpp
     Source/DSP/SamplerMidiPreprocessor.cpp
+    Source/Update/UpdateChecker.cpp
 )
 
 juce_add_binary_data(PhantomNativeAssets
@@ -248,6 +260,7 @@ target_link_libraries(KaigenPhantom
         juce::juce_audio_utils
         juce::juce_gui_extra
         juce::juce_dsp
+        juce::juce_cryptography
         PhantomNativeAssets
     PUBLIC
         juce::juce_recommended_config_flags

@@ -51,6 +51,8 @@ add_executable(KaigenPhantomTests
     PhantomSamplerTests.cpp
     ../Source/DSP/SamplerMidiPreprocessor.cpp
     SamplerMidiPreprocessorTests.cpp
+    ../Source/Update/UpdateChecker.cpp
+    UpdateCheckerTests.cpp
     FactoryPresetLibraryTests.cpp
 )
 
@@ -114,6 +116,7 @@ target_link_libraries(KaigenPhantomTests
         Catch2::Catch2WithMain
         juce::juce_audio_utils
         juce::juce_dsp
+        juce::juce_cryptography
         signalsmith-stretch
 )
 

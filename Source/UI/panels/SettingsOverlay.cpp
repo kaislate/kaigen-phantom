@@ -9,7 +9,7 @@ namespace kaigen::phantom
 namespace
 {
     constexpr int kCardWidth  = 480;
-    constexpr int kCardHeight = 480;
+    constexpr int kCardHeight = 570;
 
     void drawSectionLabel(juce::Graphics& g, juce::Rectangle<int> bounds,
                           const juce::String& text)
@@ -53,6 +53,67 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
     advancedOpenToggle.setColour(juce::ToggleButton::tickDisabledColourId, juce::Colour(0x66d0d2d4));
     addAndMakeVisible(advancedOpenToggle);
 
+    // ── Updates row ─────────────────────────────────────────────────
+    auto setupUpdateButton = [this](juce::TextButton& b)
+    {
+        b.setColour(juce::TextButton::buttonColourId,   juce::Colours::transparentBlack);
+        b.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
+        b.setColour(juce::TextButton::textColourOffId,  Theme::textOnLightBody);
+        b.setColour(juce::TextButton::textColourOnId,   Theme::textOnLightBody);
+        addAndMakeVisible(b);
+    };
+    setupUpdateButton(checkUpdatesBtn);
+    setupUpdateButton(downloadUpdateBtn);
+    setupUpdateButton(showUpdateFolderBtn);
+    downloadUpdateBtn.setVisible(false);
+    showUpdateFolderBtn.setVisible(false);
+
+    updateStatus.setColour(juce::Label::textColourId, Theme::textOnLightLabel);
+    updateStatus.setFont(juce::Font(juce::FontOptions(Theme::uiFontFamily(), 10.0f,
+                                                      juce::Font::bold))
+                             .withExtraKerningFactor(0.12f));
+    updateStatus.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(updateStatus);
+    setUpdateStatus(UpdateChecker::getManifestUrl().isEmpty() ? "not configured"
+                                                              : "v" + UpdateChecker::getCurrentVersion());
+
+    checkUpdatesBtn.onClick = [this]
+    {
+        const auto url = UpdateChecker::getManifestUrl();
+        if (url.isEmpty()) { setUpdateStatus("not configured"); return; }
+
+        checkUpdatesBtn.setEnabled(false);
+        setUpdateStatus("checking...");
+
+        juce::Component::SafePointer<SettingsOverlay> safe(this);
+        updateChecker.checkForUpdate(juce::URL(url), [safe](UpdateChecker::CheckOutcome o)
+        {
+            if (safe != nullptr) safe->handleCheckOutcome(std::move(o));
+        });
+    };
+
+    downloadUpdateBtn.onClick = [this]
+    {
+        if (! pendingManifest.isValid()) return;
+
+        downloadUpdateBtn.setEnabled(false);
+        setUpdateStatus("downloading...");
+
+        juce::Component::SafePointer<SettingsOverlay> safe(this);
+        updateChecker.downloadUpdate(pendingManifest, UpdateChecker::getUpdateStagingDir(),
+            [safe](juce::File f)
+            {
+                if (safe != nullptr) safe->handleDownloadFinished(std::move(f));
+            });
+    };
+
+    showUpdateFolderBtn.onClick = []
+    {
+        auto dir = UpdateChecker::getUpdateStagingDir();
+        dir.createDirectory();
+        juce::Process::openDocument(dir.getFullPathName(), {});
+    };
+
     closeButton.setButtonText(juce::String(juce::CharPointer_UTF8("\xE2\x9C\x95"))); // ✕
     closeButton.getProperties().set("phantom-style", "header-glyph");
     closeButton.setColour(juce::TextButton::buttonColourId,   juce::Colours::transparentBlack);
@@ -64,6 +125,50 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
 }
 
 SettingsOverlay::~SettingsOverlay() = default;
+
+void SettingsOverlay::setUpdateStatus(const juce::String& text)
+{
+    updateStatus.setText(text, juce::dontSendNotification);
+}
+
+void SettingsOverlay::handleCheckOutcome(UpdateChecker::CheckOutcome outcome)
+{
+    checkUpdatesBtn.setEnabled(true);
+
+    switch (outcome.result)
+    {
+        case UpdateChecker::Result::UpdateAvailable:
+            pendingManifest = outcome.manifest;
+            downloadUpdateBtn.setVisible(true);
+            setUpdateStatus(outcome.manifest.version + " available");
+            break;
+        case UpdateChecker::Result::UpToDate:
+            setUpdateStatus("up to date");
+            break;
+        case UpdateChecker::Result::InvalidManifest:
+            setUpdateStatus("bad manifest");
+            break;
+        case UpdateChecker::Result::NetworkError:
+        default:
+            setUpdateStatus("check failed");
+            break;
+    }
+}
+
+void SettingsOverlay::handleDownloadFinished(juce::File file)
+{
+    downloadUpdateBtn.setEnabled(true);
+
+    if (file.existsAsFile())
+    {
+        showUpdateFolderBtn.setVisible(true);
+        setUpdateStatus("saved - install when closed");
+    }
+    else
+    {
+        setUpdateStatus("download failed / bad hash");
+    }
+}
 
 void SettingsOverlay::setPackAnimationsEnabled(bool enabled)
 {
@@ -132,6 +237,9 @@ void SettingsOverlay::paint(juce::Graphics& g)
     sectionY += kLabelH + kRowH + kSectionGap;
 
     drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "ADVANCED");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "UPDATES");
 }
 
 void SettingsOverlay::resized()
@@ -207,6 +315,18 @@ void SettingsOverlay::resized()
         advancedOpenToggle.setBounds(colX,
                                       sectionY + (kRowH - kToggleH) / 2,
                                       colW, kToggleH);
+        sectionY += kRowH + kSectionGap;
+    }
+
+    // Updates row: CHECK / GET / FOLDER + status.
+    {
+        sectionY += kLabelH + 2;
+        constexpr int kBtnH = 18;
+        const int y = sectionY + (kRowH - kBtnH) / 2;
+        checkUpdatesBtn    .setBounds(colX,        y, 60, kBtnH);
+        downloadUpdateBtn  .setBounds(colX +  68,  y, 44, kBtnH);
+        showUpdateFolderBtn.setBounds(colX + 120, y, 60, kBtnH);
+        updateStatus       .setBounds(colX + 190, y, colW - 190, kBtnH);
     }
 }
 

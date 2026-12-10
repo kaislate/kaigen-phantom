@@ -62,6 +62,7 @@ certificate signs correctly but does not establish trust; use a CA-issued
 | [docs/sound-design-guide.md](docs/sound-design-guide.md) | Getting clean, musical results |
 | [docs/PRESET_SYSTEM.md](docs/PRESET_SYSTEM.md) | Saving, browsing and organizing presets |
 | [docs/CODEBASE_ANALYSIS.md](docs/CODEBASE_ANALYSIS.md) | Architecture review and roadmap |
+| [docs/UPDATE_SYSTEM.md](docs/UPDATE_SYSTEM.md) | In-app update check/download, manifest format, signing model |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 
 ## Repository layout

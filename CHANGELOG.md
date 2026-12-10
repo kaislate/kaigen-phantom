@@ -13,10 +13,17 @@
   the active engine's advanced parameters to their defaults.
 - **"Advanced card expanded"** toggle in the Settings pane, bound to the
   same `advanced_open` parameter as the top-bar chevron and the card's eye.
-- **Optional Authenticode code signing** via CMake
-  (`-DKAIGEN_SIGN_CERT=...`): signtool signs the VST3 binary and the
+- **Optional Authenticode code signing** via CMake, supporting both a PFX
+  (`-DKAIGEN_SIGN_CERT=...`) and a certificate in the Windows store
+  (`-DKAIGEN_SIGN_THUMBPRINT=...`): signtool signs the VST3 binary and the
   standalone, and the post-build VST3 copy is disabled while signing so an
   unsigned copy can't leak into the plugin folder.
+- **In-app update check + downloader** (Settings → UPDATES): fetches an
+  HTTPS JSON manifest, compares dotted versions, downloads the update on a
+  worker thread, verifies its SHA-256 before staging it under the user data
+  folder, and reveals it for manual install. User-initiated only (no
+  background check, no telemetry). Configure the manifest URL with
+  `-DKAIGEN_UPDATE_MANIFEST_URL=...`; see `docs/UPDATE_SYSTEM.md`.
 - **Native guided tour.** A `?` button in the top bar opens a step-by-step
   overlay that spotlights each editor region (preset library, engine tabs,
   recipe wheel, ghost/filters, harmonics/levels, visualizers, advanced

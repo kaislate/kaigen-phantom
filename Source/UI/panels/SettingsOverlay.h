@@ -5,6 +5,7 @@
 #include "../widgets/WordSelector.h"
 #include "../widgets/PhantomKnob.h"
 #include "../widgets/EtchedToggle.h"
+#include "../../Update/UpdateChecker.h"
 
 namespace kaigen::phantom
 {
@@ -69,6 +70,18 @@ private:
     // set it without hunting for the chevron.
     juce::ToggleButton advancedOpenToggle { "Advanced card expanded" };
     juce::AudioProcessorValueTreeState::ButtonAttachment advancedOpenAttachment;
+
+    // ── Updates ──────────────────────────────────────────────────────
+    void setUpdateStatus (const juce::String& text);
+    void handleCheckOutcome (UpdateChecker::CheckOutcome outcome);
+    void handleDownloadFinished (juce::File file);
+
+    UpdateChecker           updateChecker;
+    UpdateChecker::Manifest pendingManifest;
+    juce::TextButton        checkUpdatesBtn    { "CHECK" };
+    juce::TextButton        downloadUpdateBtn  { "GET" };
+    juce::TextButton        showUpdateFolderBtn{ "FOLDER" };
+    juce::Label             updateStatus;
 
     // Close button — uses U+2715 "heavy multiplication X" (✕) since the
     // simpler U+00D7 (×) isn't present in Space Grotesk and falls back
