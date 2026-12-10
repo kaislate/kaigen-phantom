@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
+Release candidate 1 (RC1), published as a GitHub pre-release.
+
 ### Added
 - **0.9.0 release-candidate line** (`project VERSION 0.9.0`), with the
   corner build stamp now `RC1`.

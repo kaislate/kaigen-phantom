@@ -10,6 +10,23 @@ band passes through untouched. Two complete engines (A/B) can be blended with
 the **Morph** crossfader, and every control is available to the macro
 modulation matrix.
 
+Current release line: **0.9.0 RC1** (Windows VST3 + standalone). 54 explained
+factory presets are built in, and a guided tour runs on first open.
+
+## Install (Windows)
+
+Download the latest installer from the
+[Releases page](https://github.com/kaislate/kaigen-phantom/releases) and run
+`KaigenPhantom-<version>-Windows-x64-Setup.exe` (close your DAW first). It
+installs the VST3 into `C:\Program Files\Common Files\VST3`, with optional
+standalone app and documentation. Portable VST3 / standalone zips are attached
+to the same release.
+
+Pre-release installers are unsigned, so SmartScreen may warn
+("More info" → "Run anyway"). The plugin binaries themselves are
+Authenticode-signed with Kaigen's certificate, which Windows does not trust
+yet.
+
 ## Build
 
 Requirements: CMake ≥ 3.22, a C++20 compiler, and Git (JUCE and Catch2 are
@@ -30,6 +47,11 @@ ctest --test-dir build -C Release --output-on-failure
 
 Designer builds with pack-authoring tools: add `-DDEVELOPER_MODE=ON` to the
 configure step.
+
+macOS builds must run on macOS (JUCE cannot cross-compile to it). The
+`Build macOS installer` GitHub Actions workflow does it on a macOS runner and
+packages a `.pkg`; locally, `installer/macos/build_macos_pkg.sh` does the same.
+Windows packaging uses `installer/windows/KaigenPhantom.iss` (Inno Setup).
 
 ## Release signing
 
