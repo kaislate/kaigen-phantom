@@ -22,8 +22,13 @@ PKG_SIGN_ID="${KAIGEN_MACOS_PKG_SIGN_ID:-}"
 cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD" --config Release --target KaigenPhantom_VST3 KaigenPhantom_Standalone
 
-VST3="$BUILD/KaigenPhantom_artefacts/Release/VST3/Kaigen Phantom.vst3"
-APP="$BUILD/KaigenPhantom_artefacts/Release/Standalone/Kaigen Phantom.app"
+# Locate the artefacts regardless of generator/config layout.
+VST3="$(find "$BUILD" -name 'Kaigen Phantom.vst3' -type d | head -1)"
+APP="$(find "$BUILD" -name 'Kaigen Phantom.app' -type d | head -1)"
+if [[ -z "$VST3" || -z "$APP" ]]; then
+    echo "error: build outputs not found (VST3='$VST3' APP='$APP')" >&2
+    exit 1
+fi
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/Library/Audio/Plug-Ins/VST3" "$STAGE/Applications"

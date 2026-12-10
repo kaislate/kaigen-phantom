@@ -1,0 +1,52 @@
+name: Build macOS installer
+
+# Builds, tests and packages the macOS plugin on a macOS runner and (for tag
+# pushes) attaches the .pkg to the matching GitHub release.
+#
+# Manual run: Actions -> "Build macOS installer" -> Run workflow, or
+#   gh workflow run macos-installer.yml
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build-macos --config Release --target KaigenPhantom_VST3 KaigenPhantom_Standalone
+
+      - name: Test
+        run: ctest --test-dir build-macos -C Release --output-on-failure
+
+      - name: Package
+        run: ./installer/macos/build_macos_pkg.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaigenPhantom-macOS
+          path: dist/*.pkg
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/*.pkg --clobber
