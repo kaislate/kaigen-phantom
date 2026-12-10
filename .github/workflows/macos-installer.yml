@@ -30,7 +30,7 @@ jobs:
         run: cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build-macos --config Release --target KaigenPhantom_VST3 KaigenPhantom_Standalone
+        run: cmake --build build-macos --config Release --target KaigenPhantom_VST3 KaigenPhantom_Standalone KaigenPhantomTests
 
       - name: Test
         run: ctest --test-dir build-macos -C Release --output-on-failure
