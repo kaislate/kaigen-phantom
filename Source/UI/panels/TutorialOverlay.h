@@ -22,8 +22,14 @@ class TutorialOverlay : public juce::Component
 public:
     struct Step
     {
-        /** Component to highlight. May be nullptr for a centred message. */
+        /** Component to highlight. May be nullptr when targetBounds is set
+         *  or for a centred message. */
         juce::Component* target { nullptr };
+
+        /** Alternative spotlight, in the overlay's coordinate space (the
+         *  whole editor). Used to highlight a sub-region of a panel. */
+        juce::Rectangle<int> targetBounds;
+
         juce::String title;
         juce::String body;
     };

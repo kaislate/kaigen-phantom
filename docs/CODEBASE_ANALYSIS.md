@@ -36,9 +36,9 @@ Each engine: LR4 bass/high split ─► zero-crossing pitch detect ─►
   `<Metadata>` child; packs are folders (or embedded binary packs), with
   favorites in a separate `favorites.index`.
 
-Size: ~30.5k lines across 162 first-party files (80 C++ sources, 65 headers,
-16 WebUI assets), plus tests. A build was verified from a clean tree during
-this review.
+Size: ~21k lines of C++ across 147 first-party source/test files (the
+WebView editor was removed for the 0.9.0 release line; native is the only
+UI). A build was verified from a clean tree during this review.
 
 ---
 
@@ -59,23 +59,25 @@ this review.
 
 **Structural risks**
 
-- **Two complete UIs exist.** The WebView UI (`Source/WebUI`, 16 files,
-  ~4.5k lines of JS/CSS/HTML) is fully implemented but
-  `PhantomProcessor::createEditor()` now unconditionally returns the native
-  editor (`Source/PluginProcessor.cpp:865`). The WebView remains compiled in
-  and reachable only through a dev shift-click that no longer has an effect
-  (`Source/UI/panels/TopBar.cpp:121`). This is the largest maintenance
-  liability in the repo: every feature must be considered twice, and the
-  dead path already drifts (the WebUI has no tutorial, the native UI has no
-  morph slider, etc.).
-- **No README.** A newcomer has `docs/` histories and a `CHANGELOG`, but no
-  front door explaining what the plugin is, how to build it, or which UI is
-  real.
+- **One UI now.** The WebView editor (`Source/WebUI` + `PhantomEditor`) was
+  removed for 0.9.0; the native editor is canonical. Historically the
+  duplication was the largest maintenance liability, and the dead path had
+  already drifted (no tutorial, no sampler UI, unwired controls). Keeping
+  the shared logic in the processor is what made the deletion safe.
 - **No CI configuration** in the repo; the build matrix lives outside.
 
 ---
 
 ## 3. Correctness bugs (ranked)
+
+> Snapshot from the review. Several items were fixed on the
+> `fix/pre-release-hardening` branch (0.9.0): the preset-load clobber, the
+> fixture root type, pack-import traversal, stuck sampler notes, stale ADSR
+> rate, stale filter state on slope switch, the binaural Voice-Split stub,
+> the active-engine mismatch, duplicate routings and the release-build
+> `findCached` null dereference. Items without a fix (choice-parameter
+> modulation, reverb decorrelation, oversized-block warp allocation) remain
+> backlog. See §11.
 
 ### Preset / state
 
@@ -253,14 +255,10 @@ Current state after this pass:
 
 Remaining preset-system work:
 
-- Embedded packs are merged *after* the on-disk scan, and the merge
-  overwrites the on-disk `PackInfo`/preset list for the same pack name
-  (`PresetManager.cpp:446-447`), contradicting the nearby comment that the
-  disk copy should win. With a populated embedded Factory pack, the on-disk
-  Factory folder becomes read-only in designer builds, so UI authoring into
-  it is refused. Merging (disk presets win on name collision, embedded fill
-  the rest, preserve the disk `PackInfo` in DEV) would restore the intended
-  iteration workflow.
+- Embedded packs are merged with the on-disk scan (disk presets win on name
+  collisions; the writable on-disk `PackInfo` survives in designer builds).
+  This used to overwrite the disk entries, contradicting the nearby comment
+  and making the on-disk Factory folder read-only in designer builds.
 - The recipe-load guard is fixed, but the underlying coupling (H values vs
   `recipe_preset` vs Custom slots) is still subtle; a dedicated test of the
   guard would need the processor compiled into the test target.
@@ -317,7 +315,8 @@ Medium term:
 - A/B compare (two snapshots + copy A→B) on top of the existing preset infra.
 - LFO and Random modulators (the UI slots and matrix are already designed for
   them).
-- Real binaural Voice-Split (the pan plumbing exists) or remove the mode.
+- ~~Real binaural Voice-Split~~ (done: eight decorrelated allpass voices
+  with adjustable pans).
 - Sampler: waveform drag-editing of start/end/slices, drag-and-drop load.
 - Undo/redo for parameter edits (APVTS makes this tractable via state
   snapshots).
@@ -348,27 +347,47 @@ Longer term:
 
 ## 11. What this review pass changed
 
-- Fixed preset-load recipe clobbering (`PhantomProcessor::loadPreset`, used
-  by every UI call site).
+On the `fix/pre-release-hardening` branch (0.9.0 release line):
+
+- Fixed preset-load/host-restore recipe clobbering
+  (`PhantomProcessor::loadPreset`, used by every UI call site).
 - Added a native guided tour (`Source/UI/panels/TutorialOverlay.*`, a `?`
   button in the top bar, persisted `tutorialCompleted` in `EditorViewState`)
-  plus `docs/TUTORIAL.md`.
+  plus `docs/TUTORIAL.md`; cards spotlight individual sections and explain
+  what each control changes, when to use it, and an example.
 - Added 54 explained factory presets and the generator
   (`tools/generate_factory_presets.py`, `docs/PRESET_LIBRARY.md`).
 - Added `tests/FactoryPresetLibraryTests.cpp` validating the library against
-  the real parameter layout.
-- Standardised the test fixture root type on `PHANTOM_STATE`.
-- Resolved the product/test `KaigenFactoryPacks` target collision.
+  the real parameter layout and the full `PresetManager` load path.
+- Hardened `.kaipack` import (validated names/paths, staging, budgets,
+  rollback) with adversarial tests.
+- Removed `atomic<shared_ptr>` routing snapshots from the audio thread
+  (reader-counted immutable snapshots, reclamation on the message thread),
+  rejected duplicate routings, cached per-block APVTS pointers, fixed the
+  oversized-block scratch overflow and the release-build null dereference.
+- Fixed the active-engine mismatch (A/B tab now drives pitch/oscilloscope),
+  stuck sampler MIDI notes, stale sampler ADSR rate, anti-alias period clamp,
+  filter-state reset on slope switch, Punch peak semantics and crossfader
+  sample-count clamping.
+- Implemented Binaural Voice-Split (eight decorrelated allpass voices with
+  adjustable pans) and exposed it in Settings; added a two-step RESET for the
+  advanced card and an advanced-card toggle in Settings.
+- Removed the WebView editor; native is the only UI. Bumped to 0.9.0, RC1
+  build stamp, fixed `build_release.bat`, added optional Authenticode signing.
+- Standardised the test fixture root type on `PHANTOM_STATE`, isolated
+  `PresetManager` tests from APPDATA, fixed ctest discovery and non-ASCII test
+  names, and resolved the product/test `KaigenFactoryPacks` target collision.
 
 ## 12. Suggested priority order
 
-1. Decide the UI question (native only vs both) and delete or restore the
-   other path.
-2. Harden `PackArchive` import (path traversal, size limits, staging).
-3. Fix the DSP correctness items (skip semantics, MIDI stuck notes, ADSR
-   rate, stale filter state, active-engine mismatch).
-4. Remove `atomic<shared_ptr>` from the audio thread (double-buffer or
-   atomic-pointer swap with deferred reclamation).
-5. Cache every per-block APVTS lookup; finish the RT-safety sweep.
-6. Isolate preset tests from APPDATA; add processor round-trip tests.
-7. Add README, CI, and a single source of truth for build identity.
+1. ~~Decide the UI question~~ (resolved: native only).
+2. ~~Harden `PackArchive` import~~ (done).
+3. ~~Fix the DSP correctness items~~ (done; choice-parameter modulation and
+   reverb decorrelation remain backlog).
+4. ~~Remove `atomic<shared_ptr>` from the audio thread~~ (done).
+5. ~~Cache every per-block APVTS lookup; finish the RT-safety sweep~~ (done
+   for the hot paths).
+6. ~~Isolate preset tests from APPDATA; add processor round-trip tests~~
+   (partially: preset isolation done, processor round-trip still needs the
+   processor compiled into the test target).
+7. ~~Add README~~; CI and a single source of truth for build identity remain.

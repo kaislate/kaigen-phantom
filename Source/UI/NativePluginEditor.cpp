@@ -225,45 +225,83 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
 
 void NativePluginEditor::showTutorial()
 {
-    // Targets are the live layout regions, so the spotlight follows the
-    // actual component bounds rather than hard-coded rectangles.
+    // Spotlight the live layout region each card talks about. Steps that
+    // have no single region (welcome / finish) stay centred.
+    auto stepFor = [](juce::Component& target,
+                      juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.target = &target;
+        s.title  = std::move (title);
+        s.body   = std::move (body);
+        return s;
+    };
+
+    auto stepAt = [this](juce::Component& parent, juce::Rectangle<int> localBounds,
+                         juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.targetBounds = getLocalArea (&parent, localBounds);
+        s.title = std::move (title);
+        s.body  = std::move (body);
+        return s;
+    };
+
+    auto message = [](juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.title = std::move (title);
+        s.body  = std::move (body);
+        return s;
+    };
+
+    const auto modButtons = modulationPanel.getSlotsButtonBounds()
+                                .getUnion (modulationPanel.getMatrixButtonBounds());
+    const auto macroMorph = modulationPanel.getMacroSlotBounds(0)
+                                .getUnion (modulationPanel.getMorphSlotBounds());
+
     std::vector<TutorialOverlay::Step> steps = {
-        { nullptr,
-          "Welcome to Kaigen Phantom",
-          "Kaigen Phantom is a wavelet resynthesis effect for bass and low-end material. It detects the pitch of everything below the Crossover, then rebuilds that band from the harmonics you shape on the recipe wheel. The high band passes through untouched. This tour takes about a minute; skip it and reopen it anytime with the ? button." },
-        { &topBar.getPresetSelector(),
-          "Preset library",
-          "The glass pill is your preset library: click it for the quick picker, or the ||| glyph for the full browser with search, favorites and pack covers. The up/down arrows step through presets, the heart favorites the current one, and the save glyph stores your sound in the User pack." },
-        { &topBar.getEngineTabs(),
-          "Two engines, one editor",
-          "Phantom runs two complete engines, A and B. A/B chooses which one the editor shows; LINK mirrors every edit to both. Use EFFECT for harmonic shaping of the low band, and RESYN to rebuild it from detected pitch - that is where the wheel, gate and wavelet controls come alive." },
-        { &leftPanel,
-          "The recipe wheel",
-          "Each spoke is a harmonic H2-H8 of the detected fundamental. Drag spokes to taste, or jump to Warm / Aggr / Hollow / Dense / Stable / Weird. The pills under the wheel store your own recipes in three Custom slots." },
-        { &leftPanel,
-          "Ghost, crossover & strength",
-          "Ghost decides how the processed band is mixed back: Replace (100% wet), Combine (dry + phantom) or Phantom Only. Crossover sets where processing starts - raise it to leave more of the original low end alone. Strength scales the synthesised harmonics." },
-        { &leftPanel,
-          "Filters",
-          "LPF and HPF shape the synth output only, never your dry signal. The chain button moves both filters together. Start with the 12 dB slope; 24 dB is for carving out a narrow band." },
-        { &rightPanel,
-          "Harmonics & levels",
-          "Saturation adds even-harmonic drive, Shape drives the waveform from sine toward square, and Skip thins out wavesets for a grittier pulse. The Levels card handles input/output gain, auto-gain, the reverb send (and whether reverb hears only the phantom signal) plus meters." },
-        { &rightPanel,
-          "Visualizers & sampler",
-          "The spectrum shows input, output and the synth-only contribution; the oscilloscope shows the live waveform. The sampler strip turns Phantom into a MIDI-playable instrument - load a sample there and set the input source to Sampler." },
-        { &rightPanel,
-          "Advanced controls",
-          "The chevron in the top bar opens the advanced card: wavelet length, gate, pitch-tracking speed, punch/envelope and binaural width. These decide how cleanly the engine tracks and how much character it adds. docs/sound-design-guide.md has safe starting values." },
-        { &modulationPanel,
-          "Modulation",
-          "Macros 1-4 are drag-to-set modulation sources. Expand MODULATIONS for the full slot row, or MATRIX to route a macro to any parameter with a depth. The LFO and Random slots are placeholders for a later update." },
-        { &modulationPanel,
-          "Morph",
-          "The Morph slot crossfades engine A into engine B - build two very different engines and blend them. A classic move: keep A clean and push B aggressive, then ride Morph." },
-        { &topBar,
-          "You're set",
-          "That is the tour. Start from a factory preset and change one thing at a time. The ? button reopens this tour, and the sound-design guide under docs/ covers clean-sound troubleshooting in depth. Have fun!" },
+        message ("Welcome to Kaigen Phantom",
+            "Phantom is a wavelet resynthesis effect: it listens to the low band below the Crossover, detects its pitch, and rebuilds that band out of harmonics you shape. Everything above the crossover passes through untouched. This tour walks the main sections in 14 cards - skip anytime and reopen it with the ? button."),
+
+        stepFor (topBar.getPresetSelector(), "Preset library",
+            "The glass pill opens the quick picker; the ||| glyph opens the full browser with search, packs, favorites and cover art. It changes the whole plugin state at once (both engines, morph, reverb). Use it as a starting point instead of dialing from scratch. Example: load Factory > Bass > Sub Foundation, then press the down arrow to audition Finger Round against it."),
+
+        stepFor (topBar.getEngineTabs(), "Engine tabs",
+            "A and B are two complete engines with their own parameters; the tab chooses which one the editor shows, and LINK mirrors every edit to both. Example: keep A clean, switch to B and build an aggressive version, then blend the two with Morph (near the end of this tour)."),
+
+        stepFor (topBar.getModeToggle(), "EFFECT / RESYN",
+            "EFFECT is a continuous harmonic shaper that adds H2-H8 on top of the detected pitch. RESYN rebuilds each detected waveset from scratch and unlocks H1, Sub, Gate and Wavelet Length. Example: use EFFECT for a tight octave-style bass, RESYN for gated, glitchy or pad-like textures."),
+
+        stepAt (leftPanel, leftPanel.getRecipeCardBounds(), "The recipe wheel",
+            "Each spoke sets the level of one harmonic (H2-H8) in the rebuilt band. Low harmonics are warm and round; high ones add edge and grit. Example: drag H2 down and H3 up for a hollow, woody bass, then save it to a Custom slot with the pill under the wheel."),
+
+        stepAt (leftPanel, leftPanel.getGhostCardBounds(), "Ghost, Crossover, Strength",
+            "Ghost blends the rebuilt band against the dry one: Replace swaps it, Combine adds it, Phantom Only mutes the dry band. Crossover decides which frequencies get rebuilt; Strength scales the harmonics. Example: on a 40 Hz bass, 100% Replace is fully synthetic while 40% Combine keeps finger noise and pick attack."),
+
+        stepAt (leftPanel, leftPanel.getFilterCardBounds(), "Filters",
+            "LPF and HPF band-limit only the synthesized harmonics, never your dry signal, and the chain button moves both together. Example: LPF around 900 Hz with the 24 dB slope gives an acid-style squelch; 12 dB at 4 kHz just tucks in the fizz."),
+
+        stepAt (rightPanel, rightPanel.getHarmonicCardBounds(), "Harmonic engine",
+            "Saturation adds post-synthesis drive, Shape pushes the waveform from sine toward square, and Skip uses every Nth waveset for a pulsed, grittier tone. These change the shape of the harmonics rather than which ones are present. Example: Shape 30% + Skip 1 turns a round sub into a pulsing synth bass."),
+
+        stepAt (rightPanel, rightPanel.getLevelsCardBounds(), "Levels & reverb",
+            "In/Out trim the signal, Auto rides input gain for the pitch detector (targeting -12 dBFS, never making anything louder), and Reverb is a single-knob send whose PHNTM source hears only the synth. Use Auto when quiet notes stop tracking. Example: Reverb 20% with PHNTM on gives a tail without washing out the dry bass."),
+
+        stepAt (rightPanel, rightPanel.getVisualizerBounds(), "Visualizers & sampler",
+            "The spectrum shows input, output and the synth-only contribution; the oscilloscope shows the live waveform; the sampler strip turns Phantom into a MIDI instrument. These are feedback while you tweak. Example: load a one-shot in the sampler, set Input Source to Sampler, and play slices from a MIDI clip."),
+
+        stepAt (rightPanel, rightPanel.getAdvancedCardBounds(), "Advanced controls",
+            "Wavelet Length, Gate, H1, Sub, Min/Max waveset, Tracking, Punch, Boost, envelope times and binaural all live in this card. They decide how cleanly the engine tracks and how much character it adds. Example: if soft notes stutter, lower Gate; if attacks sound gritty, lower Tracking Speed. RESET restores this engine's defaults."),
+
+        stepAt (modulationPanel, modButtons, "Modulation",
+            "MODULATIONS expands the slot row; MATRIX opens a routing grid where any macro drives any parameter with a depth. It changes parameters over time instead of leaving them fixed. Example: route Macro 1 to the Crossover and sweep it while playing to hear the processed band move."),
+
+        stepAt (modulationPanel, macroMorph, "Macros & Morph",
+            "Macros (the small rings either side of Morph) are drag-to-set sources for the matrix; Morph crossfades engine A into B. Use them for performance control rather than a static sound. Example: bind Macro 2 to Reverb, set Morph to 0.3 for a blended A/B tone, then automate Morph in your DAW."),
+
+        message ("You're set",
+            "Start from a Factory preset and change one thing at a time. The ? button reopens this tour, the gear opens settings (binaural, MIDI trigger, advanced-card default), and docs/TUTORIAL.md plus docs/sound-design-guide.md cover the rest. Have fun!"),
     };
 
     tutorialOverlay.setSteps (std::move (steps));

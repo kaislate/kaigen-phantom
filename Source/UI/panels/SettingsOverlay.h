@@ -64,6 +64,12 @@ private:
     // (not APVTS) since it's a UI preference, not a synth parameter.
     juce::ToggleButton packAnimationsToggle { "Animate pack covers (GIFs)" };
 
+    // Advanced-card default: same ADVANCED_OPEN parameter the top-bar
+    // chevron and the card's eye button drive, exposed here so users can
+    // set it without hunting for the chevron.
+    juce::ToggleButton advancedOpenToggle { "Advanced card expanded" };
+    juce::AudioProcessorValueTreeState::ButtonAttachment advancedOpenAttachment;
+
     // Close button — uses U+2715 "heavy multiplication X" (✕) since the
     // simpler U+00D7 (×) isn't present in Space Grotesk and falls back
     // to whatever the system can supply, producing illegible glyphs.

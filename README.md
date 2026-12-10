@@ -12,9 +12,8 @@ modulation matrix.
 
 ## Build
 
-Requirements: CMake ≥ 3.22, a C++20 compiler, and Git (JUCE, Catch2 and the
-WebView2 SDK are fetched automatically; `third_party/signalsmith-stretch` is a
-submodule).
+Requirements: CMake ≥ 3.22, a C++20 compiler, and Git (JUCE and Catch2 are
+fetched automatically; `third_party/signalsmith-stretch` is a submodule).
 
 ```powershell
 git submodule update --init --recursive
@@ -32,6 +31,23 @@ ctest --test-dir build -C Release --output-on-failure
 Designer builds with pack-authoring tools: add `-DDEVELOPER_MODE=ON` to the
 configure step.
 
+## Release signing
+
+Windows code signing is wired through CMake but off by default. Supply an
+Authenticode certificate at configure time:
+
+```powershell
+$env:KAIGEN_SIGN_PASSWORD = "..."   # optional; prefer an unprotected PFX or a store cert
+cmake -S . -B build -DKAIGEN_SIGN_CERT=C:/secrets/kaigen.pfx
+cmake --build build --config Release
+```
+
+When `KAIGEN_SIGN_CERT` is set, `signtool` signs the VST3 binary and the
+standalone executable after each build, the post-build copy into the VST3
+folder is disabled (so an unsigned copy can never leak in), and the signed
+bundle stays under `build/KaigenPhantom_artefacts/Release/VST3` for the
+installer. `KAIGEN_SIGN_TIMESTAMP_URL` selects the timestamp server.
+
 ## Docs
 
 | Document | Contents |
@@ -48,13 +64,11 @@ configure step.
 ```
 Source/
   PluginProcessor.*      audio processor, APVTS, state save/load
-  PluginEditor.*         WebView editor (legacy reference UI)
-  UI/                    native editor: panels, widgets, visualizers
+  UI/                    editor: panels, widgets, visualizers, tutorial
   Engines/               per-engine DSP (split, detect, synthesize, shape)
   DSP/                   reverb, sampler, MIDI preprocessing
   Modulation/            macros, routing table, modulation engine
   Pack/                  .kaipack import/export
-  WebUI/                 HTML/CSS/JS editor assets (legacy)
   FactoryPacks/          embedded factory preset packs
 tests/                   Catch2 suites
 tools/                   developer scripts (preset generator)

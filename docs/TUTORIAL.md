@@ -90,6 +90,8 @@ lost).
   IN/OUT meters.
 - **Advanced card** (chevron) — Wavelet Length, Gate, H1, Sub, Min/Max
   Waveset, Tracking Speed, Punch, Boost, Envelope attack/release, Binaural.
+  The card's **RESET** pill restores this engine's advanced defaults; it
+  needs two clicks ("SURE?") so it can't fire by accident.
 - **Visualizers** — Spectrum (input / output / synth-only overlay), the
   sampler strip, pitch display, oscilloscope and level readouts.
 
@@ -195,7 +197,7 @@ Goal: thicker low end without losing finger/pick detail.
 | LPF / HPF | Filters on the synth band only. |
 | Slope | Filter steepness. |
 | Stereo Width | Widens the synth signal. |
-| Binaural | Spread (M/S-style width) or Voice-Split. |
+| Binaural | Spread (M/S-style width) or Voice-Split (eight decorrelated voices panned across the field, works on mono sources too). |
 | Reverb | Global send; source Post or Phantom-only. |
 | In / Out gain | Level trims. Auto input gain targets −12 dBFS for detection. |
 

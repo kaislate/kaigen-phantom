@@ -127,10 +127,15 @@ void TutorialOverlay::showStep (int index)
 juce::Rectangle<int> TutorialOverlay::spotlightBounds() const
 {
     if (current < 0 || current >= (int) steps.size()) return {};
-    auto* target = steps[(size_t) current].target;
-    if (target == nullptr || ! target->isVisible()) return {};
+    const auto& step = steps[(size_t) current];
 
-    return getLocalArea (target, target->getLocalBounds()).expanded (6);
+    if (step.target != nullptr && step.target->isVisible())
+        return getLocalArea (step.target, step.target->getLocalBounds()).expanded (6);
+
+    if (! step.targetBounds.isEmpty())
+        return step.targetBounds.expanded (6);
+
+    return {};
 }
 
 int TutorialOverlay::measureBodyHeight (const juce::String& text) const

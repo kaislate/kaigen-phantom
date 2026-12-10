@@ -21,6 +21,8 @@ namespace
 void RightPanel::setEnginePrefix(const juce::String& activePrefix,
                                     const juce::String& mirrorPrefix)
 {
+    this->activePrefix = activePrefix;
+
     // Skip inGainKnob — input_gain is global, not per-engine; its
     // PhantomKnob.isPerEngine() returns false and setEnginePrefix is a no-op.
     for (auto* k : { &saturationKnob, &shapeKnob, &skipKnob, &trimKnob,
@@ -37,6 +39,18 @@ void RightPanel::setEnginePrefix(const juce::String& activePrefix,
 
     // WordSelector / ToggleGroup choice-param widgets still bound to a_*;
     // their setEnginePrefix lands in the next sub-commit.
+}
+
+juce::Rectangle<int> RightPanel::getVisualizerBounds() const noexcept
+{
+    juce::Rectangle<int> r = spectrum.getBounds();
+    r = r.getUnion(samplerStrip.getBounds());
+    r = r.getUnion(pitchDisplay.getBounds());
+    r = r.getUnion(levelReadout.getBounds());
+    r = r.getUnion(oscilloscope.getBounds());
+    r = r.getUnion(inMeter.getBounds());
+    r = r.getUnion(outMeter.getBounds());
+    return r;
 }
 
 RightPanel::RightPanel(juce::AudioProcessorValueTreeState& a, PhantomProcessor& p)
@@ -183,11 +197,67 @@ RightPanel::RightPanel(juce::AudioProcessorValueTreeState& a, PhantomProcessor& 
             p->setValueNotifyingHost(p->convertTo0to1(open ? 1.0f : 0.0f));
         for (auto& mk : miniKnobs)
             mk->setVisible(advancedExpanded);
+        advancedResetBtn.setVisible(advancedExpanded);
         resized();  // recompute visualizer bounds based on new state
         repaint();
     };
     addAndMakeVisible(advancedToggle);
+
+    // Reset pill: first click arms ("SURE?"), second applies; 3 s timeout.
+    advancedResetBtn.setColour(juce::TextButton::buttonColourId,   juce::Colours::transparentBlack);
+    advancedResetBtn.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
+    advancedResetBtn.setColour(juce::TextButton::textColourOffId,  Theme::textOnLightInactive);
+    advancedResetBtn.setColour(juce::TextButton::textColourOnId,   Theme::textOnLightInactive);
+    advancedResetBtn.onClick = [this] { handleAdvancedResetClick(); };
+    advancedResetBtn.setVisible(advancedExpanded);
+    addAndMakeVisible(advancedResetBtn);
+
     apvts.addParameterListener(ParamID::ADVANCED_OPEN, this);
+}
+
+void RightPanel::handleAdvancedResetClick()
+{
+    if (! resetArmed)
+    {
+        resetArmed = true;
+        advancedResetBtn.setButtonText("SURE?");
+        advancedResetBtn.setColour(juce::TextButton::textColourOffId, Theme::clipRed);
+
+        juce::Component::SafePointer<RightPanel> safe(this);
+        juce::Timer::callAfterDelay(3000, [safe]
+        {
+            if (safe != nullptr) safe->disarmAdvancedReset();
+        });
+        return;
+    }
+
+    disarmAdvancedReset();
+    resetAdvancedParams();
+}
+
+void RightPanel::disarmAdvancedReset()
+{
+    resetArmed = false;
+    advancedResetBtn.setButtonText("RESET");
+    advancedResetBtn.setColour(juce::TextButton::textColourOffId, Theme::textOnLightInactive);
+}
+
+void RightPanel::resetAdvancedParams()
+{
+    // Everything the Advanced card exposes (plus the punch enable which the
+    // card's Amount knob depends on), reset to the layout defaults for the
+    // engine currently shown.
+    static constexpr const char* kAdvancedLeaves[] = {
+        "synth_duty", "synth_h1", "synth_sub", "synth_wavelet_length",
+        "synth_gate_threshold", "synth_min_samples", "synth_max_samples",
+        "tracking_speed", "punch_amount", "synth_boost_threshold",
+        "synth_boost_amount", "env_attack_ms", "env_release_ms",
+        "binaural_width", "punch_enabled"
+    };
+
+    for (const auto* leaf : kAdvancedLeaves)
+        if (auto* p = apvts.getParameter(activePrefix + leaf))
+            p->setValueNotifyingHost(p->getDefaultValue());
 }
 
 RightPanel::~RightPanel()
@@ -206,6 +276,7 @@ void RightPanel::parameterChanged(const juce::String& parameterID, float newValu
     advancedToggle.setIsOpen(open);
     for (auto& mk : miniKnobs)
         mk->setVisible(open);
+    advancedResetBtn.setVisible(open);
     resized();
     repaint();
 }
@@ -368,6 +439,10 @@ void RightPanel::resized()
     constexpr int advancedToggleH = 20;
     constexpr int advancedToggleW = 26;     // square-ish eye icon
     advancedToggle.setBounds(12, advancedToggleY, advancedToggleW, advancedToggleH);
+
+    // Reset pill sits at the far right of the same header row, out of the way
+    // of the eye and the knobs.
+    advancedResetBtn.setBounds(getWidth() - 12 - 54, advancedToggleY, 54, advancedToggleH);
 
     const int advancedCardTop = advancedToggleY - 4;
     int advancedCardBottom    = 0;

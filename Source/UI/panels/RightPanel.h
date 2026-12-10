@@ -35,12 +35,24 @@ public:
     void setEnginePrefix(const juce::String& activePrefix,
                           const juce::String& mirrorPrefix = {});
 
+    // Sub-section bounds (panel-local) for the guided tour's spotlights.
+    juce::Rectangle<int> getHarmonicCardBounds() const noexcept { return harmonicCardBounds; }
+    juce::Rectangle<int> getLevelsCardBounds()   const noexcept { return levelsCardBounds; }
+    juce::Rectangle<int> getAdvancedCardBounds() const noexcept { return advancedCardBounds; }
+    juce::Rectangle<int> getVisualizerBounds()   const noexcept;
+
 private:
     juce::AudioProcessorValueTreeState& apvts;
 
     /** ADVANCED_OPEN is the single source of truth for the advanced card's
      *  expanded state, shared with the top-bar chevron. */
     void parameterChanged(const juce::String& parameterID, float newValue) override;
+
+    void handleAdvancedResetClick();
+    void disarmAdvancedReset();
+    void resetAdvancedParams();
+
+    juce::String activePrefix { "a_" };
 
     // Sub-section inset card bounds — computed in resized(), used in paint().
     juce::Rectangle<int> harmonicCardBounds;
@@ -95,6 +107,11 @@ private:
     // expanded, closed eye = collapsed.
     EyeButton advancedToggle;
     bool advancedExpanded { true };
+
+    // Two-step reset for the advanced row (armed on first click, applied on
+    // the second; disarms after 3 s). Only visible while expanded.
+    juce::TextButton advancedResetBtn { "RESET" };
+    bool resetArmed { false };
 
     // Visualizers (below Advanced row)
     Oscilloscope oscilloscope;

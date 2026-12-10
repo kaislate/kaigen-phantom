@@ -1,6 +1,22 @@
 ## [Unreleased]
 
 ### Added
+- **0.9.0 release-candidate line** (`project VERSION 0.9.0`), with the
+  corner build stamp now `RC1`.
+- **Binaural Voice-Split** is implemented: the mono content runs through
+  eight decorrelated allpass voices, each panned independently
+  (`setVoicePan`), and the side signal is rebuilt from the panned sum.
+  Unlike Spread it creates width from mono sources. Exposed in Settings
+  (Off / Spread / Voice-Split).
+- **Advanced-card RESET** in the expanded advanced card: a two-step pill
+  (first click arms as "SURE?", second applies, 3 s timeout) that restores
+  the active engine's advanced parameters to their defaults.
+- **"Advanced card expanded"** toggle in the Settings pane, bound to the
+  same `advanced_open` parameter as the top-bar chevron and the card's eye.
+- **Optional Authenticode code signing** via CMake
+  (`-DKAIGEN_SIGN_CERT=...`): signtool signs the VST3 binary and the
+  standalone, and the post-build VST3 copy is disabled while signing so an
+  unsigned copy can't leak into the plugin folder.
 - **Native guided tour.** A `?` button in the top bar opens a step-by-step
   overlay that spotlights each editor region (preset library, engine tabs,
   recipe wheel, ghost/filters, harmonics/levels, visualizers, advanced
@@ -34,6 +50,19 @@
   presets in the category preset list.
 
 ### Changed
+- **Native UI is the only UI.** The WebView editor and its assets were
+  removed; the native editor is canonical. Windows VST3 remains the
+  primary product.
+- **Tutorial cards are more specific**: each card now spotlights only the
+  section it describes (recipe card, ghost card, filter card, harmonic card,
+  levels card, visualizers, advanced card, modulation buttons, macro/morph
+  cluster) and explains what the control changes, when to use it, and gives
+  an example.
+- **Embedded factory packs merge with the on-disk pack** instead of
+  shadowing it: disk presets win on name collisions and the writable
+  on-disk `PackInfo` survives in designer builds.
+- **`build_release.bat`** resolves the build folder relative to the repo
+  instead of a stale absolute path.
 - **Preset system rewritten** (see *Removed* and *Fixed* for details):
   - `PresetManager` now owned by `AudioProcessor` instead of the Editor,
     fixing a latent lifetime hazard where WebView callbacks could outlive
@@ -99,3 +128,8 @@
 - `PhantomProcessor::loadPresetFromFile` / `savePresetToFile` /
   `getStateAsMemoryBlock` (the logic now lives inside `PresetManager`
   and operates directly on the APVTS).
+- **The WebView editor**: `Source/WebUI/` (HTML/CSS/JS), `PluginEditor.*`
+  (`PhantomEditor`, resource provider, Win32 focus subclassing), the
+  WebView2 SDK dependency, the `PhantomWebUI` binary-data target, and
+  `EditorViewState::useNativeEditor`. History is preserved in the
+  `docs/superpowers/` plans and `docs/thoughts-*` notes.

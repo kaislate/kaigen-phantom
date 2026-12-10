@@ -1,6 +1,7 @@
 // Source/UI/panels/SettingsOverlay.cpp
 #include "SettingsOverlay.h"
 #include "../Theme.h"
+#include "../../Parameters.h"
 
 namespace kaigen::phantom
 {
@@ -8,7 +9,7 @@ namespace kaigen::phantom
 namespace
 {
     constexpr int kCardWidth  = 480;
-    constexpr int kCardHeight = 380;
+    constexpr int kCardHeight = 480;
 
     void drawSectionLabel(juce::Graphics& g, juce::Rectangle<int> bounds,
                           const juce::String& text)
@@ -23,13 +24,14 @@ namespace
 SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
     : apvts(a),
       binauralModeSelector(apvts, "a_binaural_mode",
-                            juce::StringArray{ "Off", "Spread" }),
+                            juce::StringArray{ "Off", "Spread", "Voice-Split" }),
       binauralWidthKnob   (apvts, "a_binaural_width",
                             PhantomKnob::Size::Medium, "Width"),
       envSourceSelector   (apvts, "a_env_source",
                             juce::StringArray{ "Input", "Sidechain" }),
       midiTriggerToggle   (apvts, "a_midi_trigger_enabled", "Trigger"),
-      midiGateReleaseToggle(apvts, "a_midi_gate_release",   "Gate Release")
+      midiGateReleaseToggle(apvts, "a_midi_gate_release",   "Gate Release"),
+      advancedOpenAttachment(apvts, ParamID::ADVANCED_OPEN, advancedOpenToggle)
 {
     addAndMakeVisible(binauralModeSelector);
     addAndMakeVisible(binauralWidthKnob);
@@ -45,6 +47,11 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
             onPackAnimationsToggled(packAnimationsToggle.getToggleState());
     };
     addAndMakeVisible(packAnimationsToggle);
+
+    advancedOpenToggle.setColour(juce::ToggleButton::textColourId,    juce::Colour(0xffd0d2d4));
+    advancedOpenToggle.setColour(juce::ToggleButton::tickColourId,    juce::Colour(0xffd0d2d4));
+    advancedOpenToggle.setColour(juce::ToggleButton::tickDisabledColourId, juce::Colour(0x66d0d2d4));
+    addAndMakeVisible(advancedOpenToggle);
 
     closeButton.setButtonText(juce::String(juce::CharPointer_UTF8("\xE2\x9C\x95"))); // ✕
     closeButton.getProperties().set("phantom-style", "header-glyph");
@@ -119,6 +126,12 @@ void SettingsOverlay::paint(juce::Graphics& g)
     sectionY += kLabelH + kRowH + kSectionGap;
 
     drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "MIDI TRIGGERING");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "BROWSER");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "ADVANCED");
 }
 
 void SettingsOverlay::resized()
@@ -184,6 +197,16 @@ void SettingsOverlay::resized()
         packAnimationsToggle.setBounds(colX,
                                         sectionY + (kRowH - kToggleH) / 2,
                                         colW, kToggleH);
+        sectionY += kRowH + kSectionGap;
+    }
+
+    // Advanced-card row: ADVANCED_OPEN toggle.
+    {
+        sectionY += kLabelH + 2;
+        constexpr int kToggleH = 22;
+        advancedOpenToggle.setBounds(colX,
+                                      sectionY + (kRowH - kToggleH) / 2,
+                                      colW, kToggleH);
     }
 }
 
