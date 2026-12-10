@@ -149,6 +149,13 @@ juce::String PackArchive::peekPackName (const juce::File& sourceZipFile)
 
 juce::String PackArchive::importPack (const juce::File& sourceZipFile,
                                       const juce::File& destRoot,
+                                      bool overwriteExisting)
+{
+    return importPack (sourceZipFile, destRoot, overwriteExisting, Limits{});
+}
+
+juce::String PackArchive::importPack (const juce::File& sourceZipFile,
+                                      const juce::File& destRoot,
                                       bool overwriteExisting,
                                       const Limits& limits)
 {

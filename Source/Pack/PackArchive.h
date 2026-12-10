@@ -49,10 +49,18 @@ public:
     // <destRoot>/<packName>/ only after the new pack has extracted
     // successfully. Returns the pack name on success, empty string on
     // failure (nothing is modified in that case).
+    //
+    // Two overloads instead of a defaulted `Limits{}` argument: Clang
+    // rejects default member initializers of a nested struct used as a
+    // default argument inside the enclosing class definition.
+    static juce::String importPack(const juce::File& sourceZipFile,
+                                   const juce::File& destRoot,
+                                   bool overwriteExisting);
+
     static juce::String importPack(const juce::File& sourceZipFile,
                                    const juce::File& destRoot,
                                    bool overwriteExisting,
-                                   const Limits& limits = {});
+                                   const Limits& limits);
 };
 
 } // namespace kaigen::phantom
