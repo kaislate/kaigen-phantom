@@ -51,6 +51,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+# Where the built plugin is copied after a successful build. Windows uses
+# the per-user VST3 folder; other platforms fall back to JUCE's default.
+if(WIN32)
+    set(KAIGEN_VST3_COPY_DIR "$ENV{LOCALAPPDATA}/Programs/Common/VST3")
+else()
+    set(KAIGEN_VST3_COPY_DIR "")
+endif()
+
 juce_add_plugin(KaigenPhantom
     COMPANY_NAME              "Kaigen"
     PLUGIN_MANUFACTURER_CODE  Kgna
@@ -63,7 +71,7 @@ juce_add_plugin(KaigenPhantom
     IS_MIDI_EFFECT            FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD   ${KAIGEN_COPY_PLUGIN_AFTER_BUILD}
-    VST3_COPY_DIR             "$ENV{LOCALAPPDATA}/Programs/Common/VST3"
+    VST3_COPY_DIR             "${KAIGEN_VST3_COPY_DIR}"
     VST3_CATEGORIES           "Fx" "Tools"
 )
 

@@ -14,3 +14,4 @@ Parameter value map.mhtml
 *.png
 mockups/
 build-dev/
+dist/

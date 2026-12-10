@@ -1,0 +1,33 @@
+KAIGEN PHANTOM 0.9.0 RC1 - TESTER NOTES
+======================================
+
+Thank you for testing a pre-release build.
+
+IMPORTANT
+- This is an unsigned pre-release. Windows SmartScreen may warn when you
+  run the installer ("Windows protected your PC" -> More info -> Run
+  anyway). That is expected; the plugin binaries themselves are signed
+  with Kaigen's certificate, which Windows does not trust yet.
+- Close your DAW before installing or updating.
+- The plugin is a 64-bit VST3 audio effect (not an instrument). It appears
+  under Fx / Tools in Ableton.
+
+WHAT GETS INSTALLED
+- VST3:        C:\Program Files\Common Files\VST3\Kaigen Phantom.vst3
+- Standalone:  the application folder (optional component)
+- Docs:        tutorial, factory preset library, sound-design guide
+
+FIRST RUN
+- The editor opens with a guided tour (skippable; reopen with "?").
+- 54 factory presets are built in (Factory pack in the preset browser).
+- Presets you save go to %APPDATA%\Kaigen\KaigenPhantom\Presets\User.
+
+KNOWN LIMITS OF THIS BUILD
+- Self-signed update signing: the in-app update check is "not configured"
+  until the Kaigen update server is live.
+- macOS is not available for this round.
+
+FEEDBACK
+Please report: preset name + what you expected vs. what you heard,
+Windows version, DAW + version, and whether the issue survives a new
+instance. Screenshots of the editor help too.
