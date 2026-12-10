@@ -1,6 +1,6 @@
 // Source/UI/visualizers/Spectrum.cpp
 //
-// Full canvas port of Source/WebUI/spectrum.js.
+// Full canvas port of the retired WebView spectrum.js.
 // Visual layers, smoothing constants, Bezier construction and frequency
 // mapping are all translated line-by-line from the JS source of truth.
 //

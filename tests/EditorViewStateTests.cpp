@@ -3,36 +3,32 @@
 
 using namespace kaigen::phantom;
 
-TEST_CASE("EditorViewState defaults to useNativeEditor=false", "[editor-view]")
+TEST_CASE("EditorViewState defaults", "[editor-view]")
 {
     EditorViewState s;
-    REQUIRE_FALSE(s.useNativeEditor);
+    REQUIRE(s.packAnimationsEnabled);
+    REQUIRE_FALSE(s.tutorialCompleted);
 }
 
-TEST_CASE("writeEditorViewToTree + readEditorViewFromTree round-trip true",
+TEST_CASE("writeEditorViewToTree + readEditorViewFromTree round-trip",
           "[editor-view][persistence]")
 {
     juce::ValueTree wrapper("PluginState");
     EditorViewState in;
-    in.useNativeEditor = true;
+    in.packAnimationsEnabled = false;
+    in.tutorialCompleted     = true;
     writeEditorViewToTree(wrapper, in);
+
     auto out = readEditorViewFromTree(wrapper);
-    REQUIRE(out.useNativeEditor);
+    REQUIRE_FALSE(out.packAnimationsEnabled);
+    REQUIRE(out.tutorialCompleted);
 }
 
-TEST_CASE("writeEditorViewToTree + readEditorViewFromTree round-trip false",
-          "[editor-view][persistence]")
-{
-    juce::ValueTree wrapper("PluginState");
-    writeEditorViewToTree(wrapper, EditorViewState{ /*useNativeEditor=*/false });
-    auto out = readEditorViewFromTree(wrapper);
-    REQUIRE_FALSE(out.useNativeEditor);
-}
-
-TEST_CASE("readEditorViewFromTree returns default when child absent",
+TEST_CASE("readEditorViewFromTree returns defaults when child absent",
           "[editor-view][persistence]")
 {
     juce::ValueTree wrapper("PluginState");
     auto out = readEditorViewFromTree(wrapper);
-    REQUIRE_FALSE(out.useNativeEditor);
+    REQUIRE(out.packAnimationsEnabled);
+    REQUIRE_FALSE(out.tutorialCompleted);
 }

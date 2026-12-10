@@ -1,6 +1,6 @@
 // Source/UI/widgets/RecipeWheel.cpp
 //
-// Full canvas port of Source/WebUI/recipe-wheel.js.
+// Full canvas port of the retired WebView recipe-wheel.js.
 // Read every line of that file before touching this one.
 #include "RecipeWheel.h"
 #include "../../PluginProcessor.h"

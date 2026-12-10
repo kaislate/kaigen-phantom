@@ -11,7 +11,7 @@ namespace kaigen::phantom
 
 /** RecipeWheel — 7-spoke holographic radial widget for harmonic amplitudes H2-H8.
  *
- *  Full canvas port of Source/WebUI/recipe-wheel.js.
+ *  Full canvas port of the retired WebView recipe-wheel.js.
  *  Visual layers (draw order):
  *    1. Background radial gradient
  *    2. 6 holographic rings (rotating independently)

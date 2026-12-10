@@ -208,7 +208,7 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
     // DSP status tag — small green badge in the top-right corner. Matches
     // the webview's position:fixed top:2 right:2 #0a0 marker. Overlays
     // everything so it stays visible whatever else is on screen.
-    dspStatusTag = std::make_unique<BuildTagPill>("DSP-11",
+    dspStatusTag = std::make_unique<BuildTagPill>("RC1",
                                                     juce::Colour(0xff00aa00));
     addAndMakeVisible(*dspStatusTag);
     dspStatusTag->toFront(false);

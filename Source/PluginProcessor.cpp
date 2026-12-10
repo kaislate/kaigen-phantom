@@ -1,5 +1,4 @@
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "UI/NativePluginEditor.h"
 #include "PresetMigration.h"
 #include "EngineFocus.h"
@@ -901,11 +900,7 @@ void PhantomProcessor::refreshRecipeBookkeeping()
 
 juce::AudioProcessorEditor* PhantomProcessor::createEditor()
 {
-    // Native UI is now the only UI. The WebView editor (PhantomEditor) and
-    // its shift+click toggle handlers (TopBar mouseDown, phantom.js
-    // setupNativeUIToggle) still exist but the createEditor flag is ignored
-    // — restore the conditional branch on `editorView.useNativeEditor` if
-    // you ever need the WebView fallback during Path B troubleshooting.
+    // The native editor is the only UI (the WebView path was removed).
     return new kaigen::phantom::NativePluginEditor(*this, apvts);
 }
 

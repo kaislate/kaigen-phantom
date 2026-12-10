@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KaigenPhantom VERSION 0.1.0)
+project(KaigenPhantom VERSION 0.9.0)
 
 # Register tests at the top level so `ctest --test-dir build` discovers the
 # suites in tests/ (they are added there via include(CTest)).
@@ -45,7 +45,6 @@ juce_generate_juce_header(KaigenPhantom)
 
 target_sources(KaigenPhantom PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp
     Source/UI/Theme.cpp
     Source/UI/PhantomLookAndFeel.cpp
     Source/UI/NativePluginEditor.cpp
@@ -103,26 +102,6 @@ target_sources(KaigenPhantom PRIVATE
     Source/DSP/SingleKnobReverb.cpp
     Source/DSP/PhantomSampler.cpp
     Source/DSP/SamplerMidiPreprocessor.cpp
-)
-
-juce_add_binary_data(PhantomWebUI SOURCES
-    Source/WebUI/index.html
-    Source/WebUI/styles.css
-    Source/WebUI/matrix.css
-    Source/WebUI/knob.js
-    Source/WebUI/knob-mini.js
-    Source/WebUI/phantom.js
-    Source/WebUI/spectrum.js
-    Source/WebUI/recipe-wheel.js
-    Source/WebUI/oscilloscope.js
-    Source/WebUI/circuit-board.js
-    Source/WebUI/juce-frontend.js
-    Source/WebUI/preset-spectrum.js
-    Source/WebUI/preset-system.js
-    Source/WebUI/morph.js
-    Source/WebUI/modulation-panel.js
-    Source/WebUI/live-modulation.js
-    Source/WebUI/matrix.js
 )
 
 juce_add_binary_data(PhantomNativeAssets
@@ -192,28 +171,11 @@ target_include_directories(KaigenPhantom PRIVATE Source)
 add_subdirectory(third_party/signalsmith-stretch)
 target_link_libraries(KaigenPhantom PRIVATE signalsmith-stretch)
 
-# Fetch WebView2 SDK for Windows
-set(WEBVIEW2_DIR "${CMAKE_BINARY_DIR}/webview2")
-if(NOT EXISTS "${WEBVIEW2_DIR}/build/native/include/WebView2.h")
-    file(DOWNLOAD
-        "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2739.15"
-        "${WEBVIEW2_DIR}/webview2.zip"
-        STATUS DL_STATUS)
-    file(ARCHIVE_EXTRACT INPUT "${WEBVIEW2_DIR}/webview2.zip"
-         DESTINATION "${WEBVIEW2_DIR}")
-endif()
-target_include_directories(KaigenPhantom PRIVATE
-    "${WEBVIEW2_DIR}/build/native/include")
-
 target_compile_definitions(KaigenPhantom PUBLIC
-    JUCE_WEB_BROWSER=1
-    JUCE_USE_WIN_WEBVIEW2=1
-    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     # Enable JUCE 8's Direct2D renderer on Windows. Produces softer ClearType
-    # text + smoother sub-pixel positioning, matching what Chromium gives the
-    # webview side. No effect on non-Windows builds.
+    # text + smoother sub-pixel positioning. No effect on non-Windows builds.
     JUCE_DIRECT2D=1
 )
 
@@ -222,9 +184,7 @@ target_link_libraries(KaigenPhantom
         juce::juce_audio_utils
         juce::juce_gui_extra
         juce::juce_dsp
-        PhantomWebUI
         PhantomNativeAssets
-        "${CMAKE_BINARY_DIR}/webview2/build/native/x64/WebView2LoaderStatic.lib"
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

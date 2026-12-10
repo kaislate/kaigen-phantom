@@ -277,7 +277,7 @@ namespace kaigen::phantom::Theme
         if (bounds.isEmpty()) return;
         const float corner = bounds.getHeight() * 0.5f;
 
-        // CSS spec (#preset-name-container, Source/WebUI/index.html):
+        // CSS spec (#preset-name-container, the retired WebView index.html):
         //   background: linear-gradient(180deg,
         //                 rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.02) 100%);
         //   box-shadow:

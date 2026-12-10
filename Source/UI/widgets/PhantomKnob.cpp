@@ -1,5 +1,5 @@
 // Source/UI/widgets/PhantomKnob.cpp
-// Faithful canvas port of Source/WebUI/knob.js _render() / _ensureScaffold().
+// Faithful canvas port of the retired WebView knob.js _render() / _ensureScaffold().
 // Source of truth: knob.js (SVG, not Canvas2D).
 #include "PhantomKnob.h"
 #include "KnobValueFormat.h"

@@ -176,7 +176,7 @@ public:
     MatrixViewState getMatrixView() const                      { return matrixView; }
     void            setMatrixView(const MatrixViewState& s)    { matrixView = s; }
 
-    // Editor view state — which editor (native vs WebView) the user prefers.
+    // Editor view state — UI preferences (pack animations, tutorial seen).
     // Editor-state, persisted in plugin state.
     using EditorViewState = kaigen::phantom::EditorViewState;
 
@@ -286,7 +286,7 @@ private:
     // Layout/UI concern only — routing data lives in <ModulationConfig>.
     kaigen::phantom::MatrixViewState matrixView;
 
-    // Editor view state (native vs WebView preference).
+    // Editor view state (native UI preferences).
     // Editor preference, not preset state — persisted alongside other view
     // states in the <PluginState> wrapper.
     kaigen::phantom::EditorViewState editorView;
