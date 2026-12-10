@@ -28,7 +28,7 @@ PhantomKnob::PhantomKnob(juce::AudioProcessorValueTreeState& apvts,
     }
     else
     {
-        enginePrefix = {};
+        enginePrefix = juce::String();
         leafName     = idStr;
     }
 

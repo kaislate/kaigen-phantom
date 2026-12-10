@@ -268,8 +268,8 @@ void CoverEditorOverlay::openForPack(const juce::String& packName,
     }
     else
     {
-        sourceFile = {};
-        sourceImage = {};
+        sourceFile = juce::File();
+        sourceImage = juce::Image();
         isGifSource = false;
         isLoading = false;
         isSaving = false;
@@ -306,7 +306,7 @@ void CoverEditorOverlay::loadSource(const juce::File& file)
     // dismissed mid-load.
     sourceFile = file;
     isGifSource = file.getFileExtension().equalsIgnoreCase(".gif");
-    sourceImage = {};
+    sourceImage = juce::Image();
     isLoading = true;
     setBusyButtons(true);
     repaint();
@@ -334,7 +334,7 @@ void CoverEditorOverlay::loadSource(const juce::File& file)
             }
             else
             {
-                p->sourceFile = {};
+                p->sourceFile = juce::File();
             }
             p->repaint();
         });

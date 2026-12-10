@@ -244,7 +244,7 @@ juce::String PackArchive::importPack (const juce::File& sourceZipFile,
     if (backup != juce::File())
         backup.deleteRecursively();
 
-    cleanup.dir = {};   // the staging folder has been renamed; nothing to clean
+    cleanup.dir = juce::File();   // the staging folder has been renamed; nothing to clean
     return packName;
 }
 
