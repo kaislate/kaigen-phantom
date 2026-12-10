@@ -99,6 +99,17 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
         settingsOverlay.setVisible(false);
     };
 
+    // Tutorial overlay — full-editor guided tour, hidden by default.
+    // Shown on demand from the top-bar ? button, and once on first run
+    // (tutorialCompleted lives in EditorViewState).
+    addAndMakeVisible(tutorialOverlay);
+    tutorialOverlay.setVisible(false);
+    tutorialOverlay.onFinished = [this] {
+        tutorialOverlay.setVisible(false);
+        markTutorialCompleted();
+    };
+    topBar.onHelpRequested = [this] { showTutorial(); };
+
     // Pack-animations preference lives in EditorViewState (not APVTS).
     // Sync the toggle on construction and persist user changes back to
     // the processor; broadcasting causes PresetBrowser to update its
@@ -197,10 +208,115 @@ NativePluginEditor::NativePluginEditor(PhantomProcessor& p,
     // DSP status tag — small green badge in the top-right corner. Matches
     // the webview's position:fixed top:2 right:2 #0a0 marker. Overlays
     // everything so it stays visible whatever else is on screen.
-    dspStatusTag = std::make_unique<BuildTagPill>("DSP-11",
+    dspStatusTag = std::make_unique<BuildTagPill>("RC1",
                                                     juce::Colour(0xff00aa00));
     addAndMakeVisible(*dspStatusTag);
     dspStatusTag->toFront(false);
+
+    // First-run tour. Deferred one message loop so the editor has real bounds
+    // when the overlay computes its spotlight rectangles.
+    if (! processor.getEditorView().tutorialCompleted)
+        juce::MessageManager::callAsync(
+            [safe = juce::Component::SafePointer<NativePluginEditor>(this)]
+            {
+                if (safe != nullptr) safe->showTutorial();
+            });
+}
+
+void NativePluginEditor::showTutorial()
+{
+    // Spotlight the live layout region each card talks about. Steps that
+    // have no single region (welcome / finish) stay centred.
+    auto stepFor = [](juce::Component& target,
+                      juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.target = &target;
+        s.title  = std::move (title);
+        s.body   = std::move (body);
+        return s;
+    };
+
+    auto stepAt = [this](juce::Component& parent, juce::Rectangle<int> localBounds,
+                         juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.targetBounds = getLocalArea (&parent, localBounds);
+        s.title = std::move (title);
+        s.body  = std::move (body);
+        return s;
+    };
+
+    auto message = [](juce::String title, juce::String body)
+    {
+        TutorialOverlay::Step s;
+        s.title = std::move (title);
+        s.body  = std::move (body);
+        return s;
+    };
+
+    const auto modButtons = modulationPanel.getSlotsButtonBounds()
+                                .getUnion (modulationPanel.getMatrixButtonBounds());
+    const auto macroMorph = modulationPanel.getMacroSlotBounds(0)
+                                .getUnion (modulationPanel.getMorphSlotBounds());
+
+    std::vector<TutorialOverlay::Step> steps = {
+        message ("Welcome to Kaigen Phantom",
+            "Phantom is a wavelet resynthesis effect: it listens to the low band below the Crossover, detects its pitch, and rebuilds that band out of harmonics you shape. Everything above the crossover passes through untouched. This tour walks the main sections in 14 cards - skip anytime and reopen it with the ? button."),
+
+        stepFor (topBar.getPresetSelector(), "Preset library",
+            "The glass pill opens the quick picker; the ||| glyph opens the full browser with search, packs, favorites and cover art. It changes the whole plugin state at once (both engines, morph, reverb). Use it as a starting point instead of dialing from scratch. Example: load Factory > Bass > Sub Foundation, then press the down arrow to audition Finger Round against it."),
+
+        stepFor (topBar.getEngineTabs(), "Engine tabs",
+            "A and B are two complete engines with their own parameters; the tab chooses which one the editor shows, and LINK mirrors every edit to both. Example: keep A clean, switch to B and build an aggressive version, then blend the two with Morph (near the end of this tour)."),
+
+        stepFor (topBar.getModeToggle(), "EFFECT / RESYN",
+            "EFFECT is a continuous harmonic shaper that adds H2-H8 on top of the detected pitch. RESYN rebuilds each detected waveset from scratch and unlocks H1, Sub, Gate and Wavelet Length. Example: use EFFECT for a tight octave-style bass, RESYN for gated, glitchy or pad-like textures."),
+
+        stepAt (leftPanel, leftPanel.getRecipeCardBounds(), "The recipe wheel",
+            "Each spoke sets the level of one harmonic (H2-H8) in the rebuilt band. Low harmonics are warm and round; high ones add edge and grit. Example: drag H2 down and H3 up for a hollow, woody bass, then save it to a Custom slot with the pill under the wheel."),
+
+        stepAt (leftPanel, leftPanel.getGhostCardBounds(), "Ghost, Crossover, Strength",
+            "Ghost blends the rebuilt band against the dry one: Replace swaps it, Combine adds it, Phantom Only mutes the dry band. Crossover decides which frequencies get rebuilt; Strength scales the harmonics. Example: on a 40 Hz bass, 100% Replace is fully synthetic while 40% Combine keeps finger noise and pick attack."),
+
+        stepAt (leftPanel, leftPanel.getFilterCardBounds(), "Filters",
+            "LPF and HPF band-limit only the synthesized harmonics, never your dry signal, and the chain button moves both together. Example: LPF around 900 Hz with the 24 dB slope gives an acid-style squelch; 12 dB at 4 kHz just tucks in the fizz."),
+
+        stepAt (rightPanel, rightPanel.getHarmonicCardBounds(), "Harmonic engine",
+            "Saturation adds post-synthesis drive, Shape pushes the waveform from sine toward square, and Skip uses every Nth waveset for a pulsed, grittier tone. These change the shape of the harmonics rather than which ones are present. Example: Shape 30% + Skip 1 turns a round sub into a pulsing synth bass."),
+
+        stepAt (rightPanel, rightPanel.getLevelsCardBounds(), "Levels & reverb",
+            "In/Out trim the signal, Auto rides input gain for the pitch detector (targeting -12 dBFS, never making anything louder), and Reverb is a single-knob send whose PHNTM source hears only the synth. Use Auto when quiet notes stop tracking. Example: Reverb 20% with PHNTM on gives a tail without washing out the dry bass."),
+
+        stepAt (rightPanel, rightPanel.getVisualizerBounds(), "Visualizers & sampler",
+            "The spectrum shows input, output and the synth-only contribution; the oscilloscope shows the live waveform; the sampler strip turns Phantom into a MIDI instrument. These are feedback while you tweak. Example: load a one-shot in the sampler, set Input Source to Sampler, and play slices from a MIDI clip."),
+
+        stepAt (rightPanel, rightPanel.getAdvancedCardBounds(), "Advanced controls",
+            "Wavelet Length, Gate, H1, Sub, Min/Max waveset, Tracking, Punch, Boost, envelope times and binaural all live in this card. They decide how cleanly the engine tracks and how much character it adds. Example: if soft notes stutter, lower Gate; if attacks sound gritty, lower Tracking Speed. RESET restores this engine's defaults."),
+
+        stepAt (modulationPanel, modButtons, "Modulation",
+            "MODULATIONS expands the slot row; MATRIX opens a routing grid where any macro drives any parameter with a depth. It changes parameters over time instead of leaving them fixed. Example: route Macro 1 to the Crossover and sweep it while playing to hear the processed band move."),
+
+        stepAt (modulationPanel, macroMorph, "Macros & Morph",
+            "Macros (the small rings either side of Morph) are drag-to-set sources for the matrix; Morph crossfades engine A into B. Use them for performance control rather than a static sound. Example: bind Macro 2 to Reverb, set Morph to 0.3 for a blended A/B tone, then automate Morph in your DAW."),
+
+        message ("You're set",
+            "Start from a Factory preset and change one thing at a time. The ? button reopens this tour, the gear opens settings (binaural, MIDI trigger, advanced-card default), and docs/TUTORIAL.md plus docs/sound-design-guide.md cover the rest. Have fun!"),
+    };
+
+    tutorialOverlay.setSteps (std::move (steps));
+    tutorialOverlay.setBounds (getLocalBounds());
+    tutorialOverlay.toFront (false);
+    tutorialOverlay.start (0);
+}
+
+void NativePluginEditor::markTutorialCompleted()
+{
+    auto state = processor.getEditorView();
+    if (state.tutorialCompleted) return;
+    state.tutorialCompleted = true;
+    processor.setEditorView (state);
+    processor.updateHostDisplay();
 }
 
 void NativePluginEditor::changeListenerCallback(juce::ChangeBroadcaster* source)
@@ -265,6 +381,7 @@ void NativePluginEditor::resized()
     presetDropdown .setBounds(getLocalBounds());
     matrixView     .setBounds(getLocalBounds());
     settingsOverlay.setBounds(getLocalBounds());
+    tutorialOverlay.setBounds(getLocalBounds());
 
     // DSP status tag overlay at top-right corner — 2 px from the edges.
     if (dspStatusTag)

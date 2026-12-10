@@ -1,11 +1,41 @@
 cmake_minimum_required(VERSION 3.22)
-project(KaigenPhantom VERSION 0.1.0)
+project(KaigenPhantom VERSION 0.9.0)
+
+# Register tests at the top level so `ctest --test-dir build` discovers the
+# suites in tests/ (they are added there via include(CTest)).
+enable_testing()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Preset system developer mode
 option(DEVELOPER_MODE "Enable developer preset management panel" OFF)
+
+# ── Release signing (Windows) ─────────────────────────────────────────────
+# Signing is about trust, not secrecy: an Authenticode signature lets
+# Windows/SmartScreen and users verify who built the binary. Two ways to
+# point at a certificate:
+#   PFX file:          -DKAIGEN_SIGN_CERT=C:/secrets/kaigen.pfx
+#   Windows cert store: -DKAIGEN_SIGN_THUMBPRINT=<sha1 thumbprint>
+# The PFX password is read from the KAIGEN_SIGN_PASSWORD environment variable
+# so it never lands in CMakeCache.txt. Note that a password passed to
+# signtool is visible to local process inspection while the build runs; an
+# unprotected .pfx or a certificate in the Windows store is preferable on
+# shared build machines.
+set(KAIGEN_SIGN_CERT "" CACHE FILEPATH "Authenticode certificate (.pfx); empty = unsigned")
+set(KAIGEN_SIGN_THUMBPRINT "" CACHE STRING
+    "SHA1 thumbprint of a code-signing cert in the Windows store (alternative to KAIGEN_SIGN_CERT)")
+set(KAIGEN_SIGN_TIMESTAMP_URL "http://timestamp.digicert.com" CACHE STRING
+    "RFC 3161 timestamp server used when signing")
+
+# With signing on, the post-build copy is disabled so an unsigned copy can
+# never land in the VST3 folder; the signed bundle stays in the artefacts dir
+# for the installer to pick up.
+if(KAIGEN_SIGN_CERT OR KAIGEN_SIGN_THUMBPRINT)
+    set(KAIGEN_COPY_PLUGIN_AFTER_BUILD FALSE)
+else()
+    set(KAIGEN_COPY_PLUGIN_AFTER_BUILD TRUE)
+endif()
 
 if(DEVELOPER_MODE)
     add_definitions(-DDEVELOPER_MODE=1)
@@ -32,16 +62,74 @@ juce_add_plugin(KaigenPhantom
     NEEDS_MIDI_OUTPUT         FALSE
     IS_MIDI_EFFECT            FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-    COPY_PLUGIN_AFTER_BUILD   TRUE
+    COPY_PLUGIN_AFTER_BUILD   ${KAIGEN_COPY_PLUGIN_AFTER_BUILD}
     VST3_COPY_DIR             "$ENV{LOCALAPPDATA}/Programs/Common/VST3"
     VST3_CATEGORIES           "Fx" "Tools"
 )
 
+# Where the plugin looks for update manifests. Empty disables the in-app
+# check (the Settings row then reports "not configured"). The manifest is
+# plain JSON served over HTTPS; see docs/UPDATE_SYSTEM.md.
+set(KAIGEN_UPDATE_MANIFEST_URL "" CACHE STRING
+    "HTTPS URL of the update manifest (empty = update check disabled)")
+
+# SHA-1 thumbprint of the certificate allowed to sign update manifests.
+# Public information: the signature carries the certificate, the binary only
+# pins its identity. Empty disables signature pinning.
+set(KAIGEN_UPDATE_SIGNER_THUMBPRINT "7F5984F10AC041F9D435B1E2604A7404C416DCA8" CACHE STRING
+    "SHA-1 thumbprint of the pinned update-signing certificate")
+
 juce_generate_juce_header(KaigenPhantom)
+
+if(KAIGEN_UPDATE_MANIFEST_URL)
+    target_compile_definitions(KaigenPhantom PRIVATE
+        KAIGEN_UPDATE_MANIFEST_URL="${KAIGEN_UPDATE_MANIFEST_URL}")
+endif()
+if(KAIGEN_UPDATE_SIGNER_THUMBPRINT)
+    target_compile_definitions(KaigenPhantom PRIVATE
+        KAIGEN_UPDATE_SIGNER_THUMBPRINT="${KAIGEN_UPDATE_SIGNER_THUMBPRINT}")
+endif()
+
+# ── Optional Authenticode signing ─────────────────────────────────────────
+if(WIN32 AND (KAIGEN_SIGN_CERT OR KAIGEN_SIGN_THUMBPRINT))
+    file(GLOB KAIGEN_SIGNTOOL_CANDIDATES
+         "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/*/x64/signtool.exe")
+    list(SORT KAIGEN_SIGNTOOL_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+    list(LENGTH KAIGEN_SIGNTOOL_CANDIDATES KAIGEN_SIGNTOOL_COUNT)
+
+    if(KAIGEN_SIGNTOOL_COUNT GREATER 0)
+        list(GET KAIGEN_SIGNTOOL_CANDIDATES 0 KAIGEN_SIGNTOOL_EXE)
+        set(KAIGEN_SIGN_ARGS sign /fd SHA256
+            /d "Kaigen Phantom"
+            /tr "${KAIGEN_SIGN_TIMESTAMP_URL}" /td SHA256)
+
+        if(KAIGEN_SIGN_CERT)
+            list(APPEND KAIGEN_SIGN_ARGS /f "${KAIGEN_SIGN_CERT}")
+            if(DEFINED ENV{KAIGEN_SIGN_PASSWORD})
+                list(APPEND KAIGEN_SIGN_ARGS /p "$ENV{KAIGEN_SIGN_PASSWORD}")
+            endif()
+        else()
+            list(APPEND KAIGEN_SIGN_ARGS /sha1 "${KAIGEN_SIGN_THUMBPRINT}")
+        endif()
+
+        if(TARGET KaigenPhantom_VST3)
+            add_custom_command(TARGET KaigenPhantom_VST3 POST_BUILD
+                COMMAND "${KAIGEN_SIGNTOOL_EXE}" ${KAIGEN_SIGN_ARGS} "$<TARGET_FILE:KaigenPhantom_VST3>"
+                COMMENT "Signing the Kaigen Phantom VST3 binary")
+        endif()
+
+        if(TARGET KaigenPhantom_Standalone)
+            add_custom_command(TARGET KaigenPhantom_Standalone POST_BUILD
+                COMMAND "${KAIGEN_SIGNTOOL_EXE}" ${KAIGEN_SIGN_ARGS} "$<TARGET_FILE:KaigenPhantom_Standalone>"
+                COMMENT "Signing the Kaigen Phantom standalone")
+        endif()
+    else()
+        message(WARNING "Signing requested but signtool.exe was not found; building unsigned")
+    endif()
+endif()
 
 target_sources(KaigenPhantom PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp
     Source/UI/Theme.cpp
     Source/UI/PhantomLookAndFeel.cpp
     Source/UI/NativePluginEditor.cpp
@@ -80,6 +168,7 @@ target_sources(KaigenPhantom PRIVATE
     Source/UI/panels/ModulationPanel.cpp
     Source/UI/panels/MatrixView.cpp
     Source/UI/panels/SettingsOverlay.cpp
+    Source/UI/panels/TutorialOverlay.cpp
     Source/UI/panels/CoverEditorOverlay.cpp
     Source/Engines/BinauralStage.cpp
     Source/Engines/BassExtractor.cpp
@@ -98,26 +187,7 @@ target_sources(KaigenPhantom PRIVATE
     Source/DSP/SingleKnobReverb.cpp
     Source/DSP/PhantomSampler.cpp
     Source/DSP/SamplerMidiPreprocessor.cpp
-)
-
-juce_add_binary_data(PhantomWebUI SOURCES
-    Source/WebUI/index.html
-    Source/WebUI/styles.css
-    Source/WebUI/matrix.css
-    Source/WebUI/knob.js
-    Source/WebUI/knob-mini.js
-    Source/WebUI/phantom.js
-    Source/WebUI/spectrum.js
-    Source/WebUI/recipe-wheel.js
-    Source/WebUI/oscilloscope.js
-    Source/WebUI/circuit-board.js
-    Source/WebUI/juce-frontend.js
-    Source/WebUI/preset-spectrum.js
-    Source/WebUI/preset-system.js
-    Source/WebUI/morph.js
-    Source/WebUI/modulation-panel.js
-    Source/WebUI/live-modulation.js
-    Source/WebUI/matrix.js
+    Source/Update/UpdateChecker.cpp
 )
 
 juce_add_binary_data(PhantomNativeAssets
@@ -187,28 +257,11 @@ target_include_directories(KaigenPhantom PRIVATE Source)
 add_subdirectory(third_party/signalsmith-stretch)
 target_link_libraries(KaigenPhantom PRIVATE signalsmith-stretch)
 
-# Fetch WebView2 SDK for Windows
-set(WEBVIEW2_DIR "${CMAKE_BINARY_DIR}/webview2")
-if(NOT EXISTS "${WEBVIEW2_DIR}/build/native/include/WebView2.h")
-    file(DOWNLOAD
-        "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2739.15"
-        "${WEBVIEW2_DIR}/webview2.zip"
-        STATUS DL_STATUS)
-    file(ARCHIVE_EXTRACT INPUT "${WEBVIEW2_DIR}/webview2.zip"
-         DESTINATION "${WEBVIEW2_DIR}")
-endif()
-target_include_directories(KaigenPhantom PRIVATE
-    "${WEBVIEW2_DIR}/build/native/include")
-
 target_compile_definitions(KaigenPhantom PUBLIC
-    JUCE_WEB_BROWSER=1
-    JUCE_USE_WIN_WEBVIEW2=1
-    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     # Enable JUCE 8's Direct2D renderer on Windows. Produces softer ClearType
-    # text + smoother sub-pixel positioning, matching what Chromium gives the
-    # webview side. No effect on non-Windows builds.
+    # text + smoother sub-pixel positioning. No effect on non-Windows builds.
     JUCE_DIRECT2D=1
 )
 
@@ -217,9 +270,8 @@ target_link_libraries(KaigenPhantom
         juce::juce_audio_utils
         juce::juce_gui_extra
         juce::juce_dsp
-        PhantomWebUI
+        juce::juce_cryptography
         PhantomNativeAssets
-        "${CMAKE_BINARY_DIR}/webview2/build/native/x64/WebView2LoaderStatic.lib"
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

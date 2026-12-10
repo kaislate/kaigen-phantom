@@ -163,6 +163,10 @@ void PhantomEngine::setSynthFilterSlope(int dBPerOct)
     // Recompute both filter sections so each stage's coefficients match the new slope.
     recomputeLPFCoefs();
     recomputeHPFCoefs();
+    // Coefficients changed shape; clear the biquad state so the old slope's
+    // energy can't ring through the new response (clicks on 24→12→24).
+    lpfL_sa.reset(); lpfR_sa.reset(); lpfL_sb.reset(); lpfR_sb.reset();
+    hpfL_sa.reset(); hpfR_sa.reset(); hpfL_sb.reset(); hpfR_sb.reset();
 }
 
 void PhantomEngine::recomputeLPFCoefs()
@@ -334,8 +338,12 @@ void PhantomEngine::process(juce::AudioBuffer<float>& buffer, const juce::AudioB
 
     // Phantom-only side buffer for the reverb-source selector — sized
     // to match the current block, zeroed so unwritten channels stay
-    // clean.
-    phantomOnlyBuf.setSize(nCh, n, false, false, true);
+    // clean. Only a host block larger than the prepared maximum may
+    // allocate; the normal path reuses the existing storage.
+    if (n > phantomOnlyBuf.getNumSamples() || nCh > phantomOnlyBuf.getNumChannels())
+        phantomOnlyBuf.setSize(nCh, n, false, true, false);
+    else
+        phantomOnlyBuf.setSize(nCh, n, false, true, true);
     phantomOnlyBuf.clear();
 
     for (int ch = 0; ch < nCh; ++ch)
@@ -353,13 +361,19 @@ void PhantomEngine::process(juce::AudioBuffer<float>& buffer, const juce::AudioB
         const float* high = highBuf.getReadPointer(ch);
         float*       out  = buffer.getWritePointer(ch);
 
+        // Sidechain may be shorter than the main block (or absent); only use
+        // it when the full block is available.
+        const float* sc = (envSource == 1 && sidechain != nullptr
+                           && sidechain->getNumChannels() > 0
+                           && sidechain->getNumSamples() >= n)
+            ? sidechain->getReadPointer(juce::jmin(ch, sidechain->getNumChannels() - 1))
+            : nullptr;
+
         for (int i = 0; i < n; ++i)
         {
             // Envelope drives phantom output amplitude — it sees the natural signal so
             // Input Gain does not raise phantom loudness.
-            const float envIn = (envSource == 1 && sidechain != nullptr && sidechain->getNumChannels() > 0)
-                ? sidechain->getReadPointer(juce::jmin(ch, sidechain->getNumChannels() - 1))[i]
-                : (low[i] + high[i]);
+            const float envIn = sc != nullptr ? sc[i] : (low[i] + high[i]);
             const float inLvl = env.process(envIn);
 
             // While the envelope is in a MIDI-gated release, keep the synth in

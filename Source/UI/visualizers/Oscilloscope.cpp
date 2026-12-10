@@ -1,6 +1,6 @@
 // Source/UI/visualizers/Oscilloscope.cpp
 //
-// Full canvas port of Source/WebUI/oscilloscope.js — faithful translation,
+// Full canvas port of the retired WebView oscilloscope.js — faithful translation,
 // not approximation.  All colour values, trigger logic, scale factors, and
 // layer order are taken from the JS source of truth.
 //

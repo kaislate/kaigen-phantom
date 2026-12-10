@@ -34,11 +34,25 @@ public:
     void setInputDetectionGain(float gainLin);
 
     /** Engine accessors for UI / oscilloscope / pitch readout. The active
-     *  engine is the one currently shown by the editor — for PR 1 always A.
-     *  PR 2 will introduce an active-engine getter that varies with tab. */
+     *  engine is the one currently shown by the editor (A/B tab). The index
+     *  is an atomic so the audio thread can read it safely. */
     PhantomEngine& getEngineA() noexcept { return engineA; }
     PhantomEngine& getEngineB() noexcept { return engineB; }
-    PhantomEngine& getActiveEngine() noexcept { return engineA; }   // PR 1: always A
+    PhantomEngine& getActiveEngine() noexcept
+    {
+        return activeEngineIndex.load (std::memory_order_relaxed) == 1 ? engineB : engineA;
+    }
+    const PhantomEngine& getActiveEngine() const noexcept
+    {
+        return activeEngineIndex.load (std::memory_order_relaxed) == 1 ? engineB : engineA;
+    }
+
+    /** Called by the processor when the editor's engine focus changes. */
+    void setActiveEngineIndex (int idx) noexcept
+    {
+        activeEngineIndex.store (juce::jlimit (0, 1, idx), std::memory_order_relaxed);
+    }
+
     MorphCrossfader& getCrossfader() noexcept { return crossfader; }
 
     /** Per-engine output buffers (post-process, pre-crossfader). Caller
@@ -115,6 +129,18 @@ private:
 
     std::atomic<kaigen::phantom::ModulationEngine*> modA { nullptr };
     std::atomic<kaigen::phantom::ModulationEngine*> modB { nullptr };
+
+    // Which engine the editor is showing (0 = A, 1 = B). Written on the
+    // message thread, read on the audio thread for pitch/oscilloscope taps.
+    std::atomic<int> activeEngineIndex { 0 };
+
+    // Morph/global params cached at construction so process() does no
+    // string-keyed APVTS lookups on the audio thread.
+    std::atomic<float>* morphAmountAtom     { nullptr };
+    std::atomic<float>* morphCurveAtom      { nullptr };
+    std::atomic<float>* morphALevelAtom     { nullptr };
+    std::atomic<float>* morphBLevelAtom     { nullptr };
+    std::atomic<float>* morphBypassIdleAtom { nullptr };
 };
 
 } // namespace kaigen::phantom

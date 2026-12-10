@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "../Source/PresetManager.h"
+#include "TestHelpers.h"
 #include "../Source/Pack/PackArchive.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_graphics/juce_graphics.h>
@@ -8,9 +9,10 @@ using namespace kaigen::phantom;
 
 namespace
 {
-    // Tests run against the user's REAL preset directory. This RAII helper
-    // guarantees the pack folder is removed even if a REQUIRE/CHECK aborts
-    // the test before reaching an explicit teardown line.
+    // Each test uses an isolated temp presets root (TempPresetRoot in
+    // TestHelpers.h), so nothing touches the user's real preset folder.
+    // This RAII helper guarantees the pack folder is removed even if a
+    // REQUIRE/CHECK aborts the test before reaching an explicit teardown.
     //
     // Non-copyable, non-movable: a temporary's destructor would delete the
     // pack out from under the in-place guard (cf. the roundtrip test which
@@ -39,7 +41,8 @@ namespace
 
 TEST_CASE("PresetManager DEV API: createPack creates a folder + manifest", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("Create");
@@ -58,7 +61,8 @@ TEST_CASE("PresetManager DEV API: createPack creates a folder + manifest", "[pm-
 
 TEST_CASE("PresetManager DEV API: createPack refuses reserved names", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     CHECK_FALSE(pm.createPack("Factory", "x", "x"));
@@ -68,7 +72,8 @@ TEST_CASE("PresetManager DEV API: createPack refuses reserved names", "[pm-dev]"
 
 TEST_CASE("PresetManager DEV API: renamePack moves folder + updates manifest", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto oldName = uniquePackName("Old");
@@ -90,7 +95,8 @@ TEST_CASE("PresetManager DEV API: renamePack moves folder + updates manifest", "
 
 TEST_CASE("PresetManager DEV API: renamePack refuses readonly packs", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     CHECK_FALSE(pm.renamePack("Factory", "Renamed"));
@@ -98,7 +104,8 @@ TEST_CASE("PresetManager DEV API: renamePack refuses readonly packs", "[pm-dev]"
 
 TEST_CASE("PresetManager DEV API: setPackMetadata updates pack.json", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("Meta");
@@ -117,7 +124,8 @@ TEST_CASE("PresetManager DEV API: setPackMetadata updates pack.json", "[pm-dev]"
 
 TEST_CASE("PresetManager DEV API: deletePack removes folder", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("Del");
@@ -132,7 +140,8 @@ TEST_CASE("PresetManager DEV API: deletePack removes folder", "[pm-dev]")
 
 TEST_CASE("PresetManager DEV API: deletePack refuses Factory/User/embedded", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     CHECK_FALSE(pm.deletePack("Factory"));
@@ -142,7 +151,8 @@ TEST_CASE("PresetManager DEV API: deletePack refuses Factory/User/embedded", "[p
 
 TEST_CASE("PresetManager DEV API: setPackCover writes cover.png", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("Cover");
@@ -194,9 +204,10 @@ TEST_CASE("PresetManager DEV API: savePresetIntoPack writes into the target pack
     };
 
     StubAuthProcessor proc;
-    juce::AudioProcessorValueTreeState apvts(proc, nullptr, "KaigenPhantomState", {});
+    juce::AudioProcessorValueTreeState apvts(proc, nullptr, "PHANTOM_STATE", {});
 
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("Save");
@@ -216,7 +227,8 @@ TEST_CASE("PresetManager DEV API: savePresetIntoPack writes into the target pack
 
 TEST_CASE("PresetManager DEV API: exportPack + importPack roundtrip", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     const auto packName = uniquePackName("RT");
@@ -247,7 +259,8 @@ TEST_CASE("PresetManager DEV API: exportPack + importPack roundtrip", "[pm-dev]"
 
 TEST_CASE("PresetManager DEV API: importPack refuses overwriting embedded packs", "[pm-dev]")
 {
-    PresetManager pm;
+    TempPresetRoot tmpRoot;
+    PresetManager pm (tmpRoot.root);
     pm.initialize();
 
     // Manufacture a fake .kaipack whose top folder is "TestPack" (the

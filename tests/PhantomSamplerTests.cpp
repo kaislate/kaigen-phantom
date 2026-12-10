@@ -105,7 +105,7 @@ TEST_CASE("PhantomSampler: loop wraps playhead back to 0", "[sampler]")
     REQUIRE(playhead < 100);
 }
 
-TEST_CASE("PhantomSampler: note-off → ADSR release silences output", "[sampler]")
+TEST_CASE("PhantomSampler: note-off -> ADSR release silences output", "[sampler]")
 {
     PhantomSampler s;
     s.prepareToPlay(44100.0, 512);

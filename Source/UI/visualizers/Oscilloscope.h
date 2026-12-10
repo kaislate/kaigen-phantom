@@ -1,6 +1,6 @@
 // Source/UI/visualizers/Oscilloscope.h
 //
-// Full canvas port of Source/WebUI/oscilloscope.js.
+// Full canvas port of the retired WebView oscilloscope.js.
 // 3-layer triggered waveform display: input (gray), synth (blue, glowing),
 // output (white). Zero-crossing trigger, auto-scale, gate threshold lines,
 // zero-crossing markers, and legend.  30 Hz Timer-driven repaint.

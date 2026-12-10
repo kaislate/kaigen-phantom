@@ -21,14 +21,18 @@ public:
 
     PresetSelector& getPresetSelector() noexcept { return presetSelector; }
     ModeTogglePill& getModeToggle()    noexcept { return modeToggle; }
+    EngineTabsWidget& getEngineTabs()  noexcept { return engineTabs; }
 
     /** Fired when the user clicks the gear button. The editor owns the
      *  settings overlay component and decides what to do. */
     std::function<void()> onSettingsRequested;
 
+    /** Fired when the user clicks the help (?) button. The editor owns the
+     *  tutorial overlay and decides what to do. */
+    std::function<void()> onHelpRequested;
+
     void paint(juce::Graphics& g) override;
     void resized() override;
-    void mouseDown(const juce::MouseEvent& e) override;
 
 private:
     PresetSelector   presetSelector;
@@ -37,7 +41,7 @@ private:
     std::unique_ptr<HeaderButton> bypassBtn;
     std::unique_ptr<HeaderButton> settingsBtn;
     std::unique_ptr<HeaderButton> advancedBtn;
-    PhantomProcessor& processor;
+    std::unique_ptr<HeaderButton> helpBtn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TopBar)
 };

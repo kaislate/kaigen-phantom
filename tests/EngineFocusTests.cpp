@@ -27,7 +27,7 @@ TEST_CASE("readEngineFocusFromTree returns defaults when child absent", "[focus]
     REQUIRE_FALSE(f.linkOn);
 }
 
-TEST_CASE("readEngineFocusFromTree default branch — activeTab A, linkOn false", "[focus]")
+TEST_CASE("readEngineFocusFromTree default branch - activeTab A, linkOn false", "[focus]")
 {
     juce::ValueTree wrapper("PluginState");
     writeEngineFocusToTree(wrapper, { ActiveTab::A, false });

@@ -1,6 +1,6 @@
 // Source/UI/widgets/RecipeWheel.cpp
 //
-// Full canvas port of Source/WebUI/recipe-wheel.js.
+// Full canvas port of the retired WebView recipe-wheel.js.
 // Read every line of that file before touching this one.
 #include "RecipeWheel.h"
 #include "../../PluginProcessor.h"
@@ -40,13 +40,44 @@ void RecipeWheel::setSpokeAmp(int spokeIdx, float amp01)
     auto& s = sliders[(size_t) spokeIdx];
     const auto value = s.getNormalisableRange().convertFrom0to1((double) juce::jlimit(0.0f, 1.0f, amp01));
     s.setValue(value, juce::sendNotificationSync);
+
+    // LINK mode: mirror the edit to the other engine's matching H param.
+    if (mirrorPrefixForLink.isNotEmpty())
+    {
+        const auto leaf = "recipe_h" + juce::String(spokeIdx + 2);
+        if (auto* other = apvts.getParameter(mirrorPrefixForLink + leaf))
+            other->setValueNotifyingHost(other->convertTo0to1((float) value));
+    }
+}
+
+void RecipeWheel::setEnginePrefix(const juce::String& newPrefix,
+                                  const juce::String& mirrorPrefix)
+{
+    activePrefix         = newPrefix;
+    mirrorPrefixForLink  = mirrorPrefix;
+
+    for (int i = 0; i < kSpokes; ++i)
+    {
+        const auto paramId = activePrefix + "recipe_h" + juce::String(i + 2);
+        params[(size_t) i] = apvts.getParameter(paramId);
+
+        // Rebind the hidden slider to the new engine's parameter.
+        attachments[(size_t) i].reset();
+        if (params[(size_t) i] != nullptr)
+            attachments[(size_t) i] = std::make_unique<juce::SliderParameterAttachment>(
+                *params[(size_t) i], sliders[(size_t) i]);
+        else
+            jassertfalse;   // unknown paramID
+    }
+    repaint();
 }
 
 // ─── Constructor / Destructor ─────────────────────────────────────────────────
 
-RecipeWheel::RecipeWheel(juce::AudioProcessorValueTreeState& apvts,
+RecipeWheel::RecipeWheel(juce::AudioProcessorValueTreeState& apvtsRef,
                          const std::array<juce::String, kSpokes>& paramIDs,
                          ::PhantomProcessor* processor)
+    : apvts(apvtsRef)
 {
     // Initialise 140 particles with random progress so they start spread out
     // across the spoke lengths (steady-state like the JS Math.random() init).

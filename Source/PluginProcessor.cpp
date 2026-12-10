@@ -1,5 +1,4 @@
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "UI/NativePluginEditor.h"
 #include "PresetMigration.h"
 #include "EngineFocus.h"
@@ -731,13 +730,19 @@ namespace
 void PhantomProcessor::parameterChanged(const juce::String& parameterID, float newValue)
 {
     // Branch 1: recipe_preset change → load that preset's H values.
+    // Suppressed while a preset file is being applied: replaceState() replays
+    // every parameter, and this branch would clobber the H2..H8 values that
+    // were authored into the preset (or pull in the user's Custom slot
+    // contents). loadPreset() below owns that path.
     if (parameterID == ParamID::A_RECIPE_PRESET)
     {
+        if (loadingPreset) return;
         applyRecipePreset(0, juce::roundToInt(newValue));
         return;
     }
     if (parameterID == ParamID::B_RECIPE_PRESET)
     {
+        if (loadingPreset) return;
         applyRecipePreset(1, juce::roundToInt(newValue));
         return;
     }
@@ -862,13 +867,40 @@ void PhantomProcessor::applyRecipePreset(int engineIdx, int presetIdx)
     }
 }
 
+bool PhantomProcessor::loadPreset(const juce::String& presetName,
+                                  const juce::String& packName)
+{
+    // Guard the recipe listeners for the duration of replaceState() so the
+    // preset's stored H values win over any table / Custom-slot lookup.
+    loadingPreset = true;
+    const bool ok = presetManager.loadPreset(apvts, presetName, packName);
+    loadingPreset = false;
+
+    if (ok)
+        refreshRecipeBookkeeping();
+    return ok;
+}
+
+void PhantomProcessor::refreshRecipeBookkeeping()
+{
+    // Nothing updated previousH during a guarded state load, so seed it from
+    // what actually landed. Without this, the first H edit after a preset
+    // load would "revert" to pre-load values.
+    for (int e = 0; e < 2; ++e)
+    {
+        readCurrentH(e, previousH[(size_t) e]);
+
+        const auto* presetParam = apvts.getRawParameterValue(
+            e == 1 ? ParamID::B_RECIPE_PRESET : ParamID::A_RECIPE_PRESET);
+        const int recipe = presetParam ? juce::roundToInt(presetParam->load()) : 0;
+        if (recipe >= 0 && recipe <= 5)
+            lastBuiltInPreset[(size_t) e] = recipe;
+    }
+}
+
 juce::AudioProcessorEditor* PhantomProcessor::createEditor()
 {
-    // Native UI is now the only UI. The WebView editor (PhantomEditor) and
-    // its shift+click toggle handlers (TopBar mouseDown, phantom.js
-    // setupNativeUIToggle) still exist but the createEditor flag is ignored
-    // — restore the conditional branch on `editorView.useNativeEditor` if
-    // you ever need the WebView fallback during Path B troubleshooting.
+    // The native editor is the only UI (the WebView path was removed).
     return new kaigen::phantom::NativePluginEditor(*this, apvts);
 }
 
@@ -920,6 +952,10 @@ void PhantomProcessor::setEngineFocus(EngineFocus newFocus) noexcept
     const bool changed = (engineFocus.activeTab != newFocus.activeTab)
                        || (engineFocus.linkOn != newFocus.linkOn);
     engineFocus = newFocus;
+    // Keep the audio-thread active-engine tap in sync with the editor tab so
+    // pitch / oscilloscope readouts follow the engine the user is looking at.
+    dualEngineHost.setActiveEngineIndex(
+        newFocus.activeTab == kaigen::phantom::ActiveTab::B ? 1 : 0);
     if (changed)
         juce::MessageManager::callAsync(
             [bc = &engineFocusBroadcaster]() { bc->sendChangeMessage(); });
@@ -1101,15 +1137,25 @@ void PhantomProcessor::setStateInformation(const void* data, int sizeInBytes)
             retyped.copyPropertiesFrom(apvtsState, nullptr);
             for (int i = 0; i < apvtsState.getNumChildren(); ++i)
                 retyped.appendChild(apvtsState.getChild(i).createCopy(), nullptr);
+            loadingPreset = true;
             apvts.replaceState(retyped);
+            loadingPreset = false;
+            refreshRecipeBookkeeping();
         }
         else if (wrapper.getType() == apvts.state.getType())
         {
+            loadingPreset = true;
             apvts.replaceState(wrapper);
+            loadingPreset = false;
+            refreshRecipeBookkeeping();
         }
 
         if (wrapper.getChildWithName("EditorFocus").isValid())
+        {
             engineFocus = kaigen::phantom::readEngineFocusFromTree(wrapper);
+            dualEngineHost.setActiveEngineIndex(
+                engineFocus.activeTab == kaigen::phantom::ActiveTab::B ? 1 : 0);
+        }
         // else: leave in-memory engineFocus untouched — preserves user state on
         // partial wrapper loads or on plugin-state restores from pre-PR2 hosts.
 

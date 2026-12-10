@@ -1,6 +1,49 @@
 ## [Unreleased]
 
 ### Added
+- **0.9.0 release-candidate line** (`project VERSION 0.9.0`), with the
+  corner build stamp now `RC1`.
+- **Binaural Voice-Split** is implemented: the mono content runs through
+  eight decorrelated allpass voices, each panned independently
+  (`setVoicePan`), and the side signal is rebuilt from the panned sum.
+  Unlike Spread it creates width from mono sources. Exposed in Settings
+  (Off / Spread / Voice-Split).
+- **Advanced-card RESET** in the expanded advanced card: a two-step pill
+  (first click arms as "SURE?", second applies, 3 s timeout) that restores
+  the active engine's advanced parameters to their defaults.
+- **"Advanced card expanded"** toggle in the Settings pane, bound to the
+  same `advanced_open` parameter as the top-bar chevron and the card's eye.
+- **Optional Authenticode code signing** via CMake, supporting both a PFX
+  (`-DKAIGEN_SIGN_CERT=...`) and a certificate in the Windows store
+  (`-DKAIGEN_SIGN_THUMBPRINT=...`): signtool signs the VST3 binary and the
+  standalone, and the post-build VST3 copy is disabled while signing so an
+  unsigned copy can't leak into the plugin folder.
+- **In-app update check + downloader** (Settings → UPDATES): fetches an
+  HTTPS JSON manifest, compares dotted versions, downloads the update on a
+  worker thread, verifies its SHA-256 before staging it under the user data
+  folder, and reveals it for manual install. When a signer pin is configured,
+  the manifest itself must carry a valid CMS signature from the pinned
+  certificate and is parsed from the verified content, so a compromised
+  server alone cannot publish an update. User-initiated only (no background
+  check, no telemetry). Configure with `-DKAIGEN_UPDATE_MANIFEST_URL=...` and
+  `-DKAIGEN_UPDATE_SIGNER_THUMBPRINT=...`; see `docs/UPDATE_SYSTEM.md`.
+- **Native guided tour.** A `?` button in the top bar opens a step-by-step
+  overlay that spotlights each editor region (preset library, engine tabs,
+  recipe wheel, ghost/filters, harmonics/levels, visualizers, advanced
+  controls, modulation, morph). It auto-opens once on first run;
+  completion is persisted as `tutorialCompleted` in `<EditorView>`.
+  Written companion: `docs/TUTORIAL.md`.
+- **54 factory presets** (Bass / Synth / Drone / Piano / Experimental),
+  each with a design explanation in its `<Metadata>` and in
+  `docs/PRESET_LIBRARY.md`. Generated from a reviewable spec:
+  `tools/generate_factory_presets.py`.
+- **Factory preset validation test** (`tests/FactoryPresetLibraryTests.cpp`)
+  checks every shipped preset against the real parameter layout: complete
+  parameter set, no unknown ids, in-range values, and an APVTS round-trip.
+- **README.md** with build steps, docs index and repo layout.
+- **Codebase analysis** (`docs/CODEBASE_ANALYSIS.md`) covering architecture,
+  correctness, real-time safety, performance, dead code, use cases and a
+  roadmap.
 - **Preset pack system.** Any folder in the preset root is a pack. Optional
   `pack.json` provides display name, description, and designer; optional
   `cover.png`/`cover.jpg` provides album art. Factory and User always
@@ -17,6 +60,19 @@
   presets in the category preset list.
 
 ### Changed
+- **Native UI is the only UI.** The WebView editor and its assets were
+  removed; the native editor is canonical. Windows VST3 remains the
+  primary product.
+- **Tutorial cards are more specific**: each card now spotlights only the
+  section it describes (recipe card, ghost card, filter card, harmonic card,
+  levels card, visualizers, advanced card, modulation buttons, macro/morph
+  cluster) and explains what the control changes, when to use it, and gives
+  an example.
+- **Embedded factory packs merge with the on-disk pack** instead of
+  shadowing it: disk presets win on name collisions and the writable
+  on-disk `PackInfo` survives in designer builds.
+- **`build_release.bat`** resolves the build folder relative to the repo
+  instead of a stale absolute path.
 - **Preset system rewritten** (see *Removed* and *Fixed* for details):
   - `PresetManager` now owned by `AudioProcessor` instead of the Editor,
     fixing a latent lifetime hazard where WebView callbacks could outlive
@@ -37,6 +93,12 @@
   `preset-system.js` with a single init path.
 
 ### Fixed
+- **Preset loads no longer clobber authored harmonics.** During
+  `replaceState()` the `recipe_preset` parameter replayed its listener and
+  overwrote the preset's stored H2–H8 with a built-in table or the user's
+  Custom slot. Loading now goes through `PhantomProcessor::loadPreset()`,
+  which guards the recipe listeners and refreshes the revert bookkeeping
+  afterwards.
 - **Keyboard pass-through to the DAW.** Spacebar, A–L (keyboard MIDI
   mode), arrow keys, Enter, Ctrl+S, Ctrl+Z, etc. all now reach the host
   even when the plugin UI has been interacted with. Implemented as a
@@ -76,3 +138,8 @@
 - `PhantomProcessor::loadPresetFromFile` / `savePresetToFile` /
   `getStateAsMemoryBlock` (the logic now lives inside `PresetManager`
   and operates directly on the APVTS).
+- **The WebView editor**: `Source/WebUI/` (HTML/CSS/JS), `PluginEditor.*`
+  (`PhantomEditor`, resource provider, Win32 focus subclassing), the
+  WebView2 SDK dependency, the `PhantomWebUI` binary-data target, and
+  `EditorViewState::useNativeEditor`. History is preserved in the
+  `docs/superpowers/` plans and `docs/thoughts-*` notes.

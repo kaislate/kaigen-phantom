@@ -5,6 +5,7 @@
 #include "../widgets/WordSelector.h"
 #include "../widgets/PhantomKnob.h"
 #include "../widgets/EtchedToggle.h"
+#include "../../Update/UpdateChecker.h"
 
 namespace kaigen::phantom
 {
@@ -63,6 +64,24 @@ private:
     // Pack-animations toggle. Bound to EditorViewState via the editor
     // (not APVTS) since it's a UI preference, not a synth parameter.
     juce::ToggleButton packAnimationsToggle { "Animate pack covers (GIFs)" };
+
+    // Advanced-card default: same ADVANCED_OPEN parameter the top-bar
+    // chevron and the card's eye button drive, exposed here so users can
+    // set it without hunting for the chevron.
+    juce::ToggleButton advancedOpenToggle { "Advanced card expanded" };
+    juce::AudioProcessorValueTreeState::ButtonAttachment advancedOpenAttachment;
+
+    // ── Updates ──────────────────────────────────────────────────────
+    void setUpdateStatus (const juce::String& text);
+    void handleCheckOutcome (UpdateChecker::CheckOutcome outcome);
+    void handleDownloadFinished (juce::File file);
+
+    UpdateChecker           updateChecker;
+    UpdateChecker::Manifest pendingManifest;
+    juce::TextButton        checkUpdatesBtn    { "CHECK" };
+    juce::TextButton        downloadUpdateBtn  { "GET" };
+    juce::TextButton        showUpdateFolderBtn{ "FOLDER" };
+    juce::Label             updateStatus;
 
     // Close button — uses U+2715 "heavy multiplication X" (✕) since the
     // simpler U+00D7 (×) isn't present in Space Grotesk and falls back

@@ -14,6 +14,7 @@
 #include <memory>
 #include "panels/ModulationPanel.h"
 #include "panels/MatrixView.h"
+#include "panels/TutorialOverlay.h"
 
 class PhantomProcessor;
 
@@ -35,7 +36,8 @@ public:
 
 private:
     void applyEngineFocus();        // pushes the current focus to all per-engine widgets
-
+    void showTutorial();
+    void markTutorialCompleted();
 
     PhantomProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
@@ -48,6 +50,7 @@ private:
     CoverEditorOverlay coverEditor;
     PresetDropdown presetDropdown;
     ModulationPanel modulationPanel;
+    TutorialOverlay tutorialOverlay;
     std::unique_ptr<BuildTagPill> dspStatusTag;   // top-right corner overlay
     MatrixView matrixView;
 

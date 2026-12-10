@@ -16,7 +16,7 @@ class HeaderButton : public juce::Component,
                       private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    enum class Icon { Bypass, Settings, AdvancedChevron };
+    enum class Icon { Bypass, Settings, AdvancedChevron, Help };
 
     /** Bind to a bool param via the APVTS, e.g. "bypass" or "advanced_open". */
     HeaderButton(juce::AudioProcessorValueTreeState& apvts,
@@ -35,6 +35,7 @@ public:
     void mouseEnter(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
 
     static constexpr int kNaturalSize = 32;   // CSS spec was 30; +2 to align with the 30-tall pills next door
 
@@ -46,6 +47,7 @@ private:
     juce::String boundParam;
     Icon icon;
     bool hover { false };
+    bool pressed { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HeaderButton)
 };

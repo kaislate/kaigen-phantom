@@ -86,6 +86,21 @@ void ModulationPanel::setRoutingCount(int count)
                           juce::dontSendNotification);
 }
 
+juce::Rectangle<int> ModulationPanel::getMacroSlotBounds(int macroIdx) const
+{
+    static constexpr int macroSlotIdx[4] = { 3, 4, 6, 7 };   // macro1..4 in `slots`
+    const int i = juce::jlimit(0, 3, macroIdx);
+    if (macroSlotIdx[i] >= slots.size()) return {};
+    return slots[macroSlotIdx[i]]->getBounds();
+}
+
+juce::Rectangle<int> ModulationPanel::getMorphSlotBounds() const
+{
+    constexpr int morphSlotIdx = 5;
+    if (morphSlotIdx >= slots.size()) return {};
+    return slots[morphSlotIdx]->getBounds();
+}
+
 void ModulationPanel::paint(juce::Graphics& g)
 {
     g.fillAll(Theme::modPanelBg);

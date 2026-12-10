@@ -8,7 +8,7 @@ namespace kaigen::phantom
 {
 
 TopBar::TopBar(PhantomProcessor& p, juce::AudioProcessorValueTreeState& a)
-    : presetSelector(p, a), engineTabs(p), modeToggle(a), processor(p)
+    : presetSelector(p, a), engineTabs(p), modeToggle(a)
 {
     addAndMakeVisible(presetSelector);
     addAndMakeVisible(engineTabs);
@@ -19,12 +19,17 @@ TopBar::TopBar(PhantomProcessor& p, juce::AudioProcessorValueTreeState& a)
     settingsBtn = std::make_unique<HeaderButton>(HeaderButton::Icon::Settings);
     advancedBtn = std::make_unique<HeaderButton>(a, ParamID::ADVANCED_OPEN,
                                                   HeaderButton::Icon::AdvancedChevron);
+    helpBtn     = std::make_unique<HeaderButton>(HeaderButton::Icon::Help);
     addAndMakeVisible(*bypassBtn);
     addAndMakeVisible(*settingsBtn);
     addAndMakeVisible(*advancedBtn);
+    addAndMakeVisible(*helpBtn);
 
     settingsBtn->onClick = [this] {
         if (onSettingsRequested) onSettingsRequested();
+    };
+    helpBtn->onClick = [this] {
+        if (onHelpRequested) onHelpRequested();
     };
 }
 
@@ -34,7 +39,7 @@ void TopBar::paint(juce::Graphics& g)
 {
     Theme::paintHeaderStrip(g, getLocalBounds());
 
-    // CSS spec for the two logos (Source/WebUI/styles.css):
+    // CSS spec for the two logos (the retired WebView styles.css):
     //   .logo-phantom: 22 px, weight 300, letter-spacing 10 px, color #656769,
     //                   text-shadow 0 1px 0 rgba(255,255,255,0.72),
     //                                 0 -0.5px 0 rgba(0,0,0,0.10);
@@ -96,6 +101,7 @@ void TopBar::resized()
 
     if (advancedBtn) { rx -= btnSize; advancedBtn->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
     if (settingsBtn) { rx -= btnSize; settingsBtn->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
+    if (helpBtn)     { rx -= btnSize; helpBtn    ->setBounds(rx, btnY, btnSize, btnSize); rx -= 6; }
     if (bypassBtn)   { rx -= btnSize; bypassBtn  ->setBounds(rx, btnY, btnSize, btnSize); rx -= 12; }
 
     rx -= ModeTogglePill::kNaturalWidth;
@@ -114,28 +120,8 @@ void TopBar::resized()
     constexpr int kPhantomReserve = 240 + 16 + 12;   // logo bounds + 12 px gap
     const int selectorLeft  = kPhantomReserve;
     const int selectorRight = rx - 16;                // 16 px gap before engine tabs
-    const int selectorW     = juce::jmax(380, selectorRight - selectorLeft);
+    const int selectorW     = juce::jmax(364, selectorRight - selectorLeft);
     presetSelector.setBounds(selectorLeft, 0, selectorW, area.getHeight());
-}
-
-void TopBar::mouseDown(const juce::MouseEvent& e)
-{
-    // Dev toggle: shift+click PHANTOM logo switches back to the webview
-    // editor. Mirrors the webview-side shift+click that switches TO native
-    // (Source/WebUI/phantom.js setupNativeUIToggle). Removed in Phase 6.
-    const auto phantomLogoBounds = juce::Rectangle<int>(16, 0, 240, getHeight());
-    if (! e.mods.isShiftDown()) return;
-    if (! phantomLogoBounds.contains(e.getPosition())) return;
-
-    auto state = processor.getEditorView();
-    state.useNativeEditor = false;
-    processor.setEditorView(state);
-    processor.updateHostDisplay();
-
-    juce::AlertWindow::showMessageBoxAsync(
-        juce::MessageBoxIconType::InfoIcon,
-        "WebView UI enabled",
-        "Close and reopen the plugin window to see the WebView UI.");
 }
 
 } // namespace kaigen::phantom

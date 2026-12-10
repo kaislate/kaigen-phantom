@@ -57,7 +57,7 @@ TEST_CASE("BassExtractor: high sine passes through high band")
     REQUIRE(highRms > lowRms * 5.0f);
 }
 
-TEST_CASE("BassExtractor: magnitude preservation — low+high RMS matches input RMS")
+TEST_CASE("BassExtractor: magnitude preservation - low+high RMS matches input RMS")
 {
     BassExtractor be;
     be.prepare(44100.0, 4096, 1);

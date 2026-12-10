@@ -1,6 +1,7 @@
 // Source/UI/panels/SettingsOverlay.cpp
 #include "SettingsOverlay.h"
 #include "../Theme.h"
+#include "../../Parameters.h"
 
 namespace kaigen::phantom
 {
@@ -8,7 +9,7 @@ namespace kaigen::phantom
 namespace
 {
     constexpr int kCardWidth  = 480;
-    constexpr int kCardHeight = 380;
+    constexpr int kCardHeight = 570;
 
     void drawSectionLabel(juce::Graphics& g, juce::Rectangle<int> bounds,
                           const juce::String& text)
@@ -23,13 +24,14 @@ namespace
 SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
     : apvts(a),
       binauralModeSelector(apvts, "a_binaural_mode",
-                            juce::StringArray{ "Off", "Spread" }),
+                            juce::StringArray{ "Off", "Spread", "Voice-Split" }),
       binauralWidthKnob   (apvts, "a_binaural_width",
                             PhantomKnob::Size::Medium, "Width"),
       envSourceSelector   (apvts, "a_env_source",
                             juce::StringArray{ "Input", "Sidechain" }),
       midiTriggerToggle   (apvts, "a_midi_trigger_enabled", "Trigger"),
-      midiGateReleaseToggle(apvts, "a_midi_gate_release",   "Gate Release")
+      midiGateReleaseToggle(apvts, "a_midi_gate_release",   "Gate Release"),
+      advancedOpenAttachment(apvts, ParamID::ADVANCED_OPEN, advancedOpenToggle)
 {
     addAndMakeVisible(binauralModeSelector);
     addAndMakeVisible(binauralWidthKnob);
@@ -46,6 +48,78 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
     };
     addAndMakeVisible(packAnimationsToggle);
 
+    advancedOpenToggle.setColour(juce::ToggleButton::textColourId,    juce::Colour(0xffd0d2d4));
+    advancedOpenToggle.setColour(juce::ToggleButton::tickColourId,    juce::Colour(0xffd0d2d4));
+    advancedOpenToggle.setColour(juce::ToggleButton::tickDisabledColourId, juce::Colour(0x66d0d2d4));
+    addAndMakeVisible(advancedOpenToggle);
+
+    // ── Updates row ─────────────────────────────────────────────────
+    auto setupUpdateButton = [this](juce::TextButton& b)
+    {
+        b.setColour(juce::TextButton::buttonColourId,   juce::Colours::transparentBlack);
+        b.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
+        b.setColour(juce::TextButton::textColourOffId,  Theme::textOnLightBody);
+        b.setColour(juce::TextButton::textColourOnId,   Theme::textOnLightBody);
+        addAndMakeVisible(b);
+    };
+    setupUpdateButton(checkUpdatesBtn);
+    setupUpdateButton(downloadUpdateBtn);
+    setupUpdateButton(showUpdateFolderBtn);
+    downloadUpdateBtn.setVisible(false);
+    showUpdateFolderBtn.setVisible(false);
+
+    updateStatus.setColour(juce::Label::textColourId, Theme::textOnLightLabel);
+    updateStatus.setFont(juce::Font(juce::FontOptions(Theme::uiFontFamily(), 10.0f,
+                                                      juce::Font::bold))
+                             .withExtraKerningFactor(0.12f));
+    updateStatus.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(updateStatus);
+    setUpdateStatus(UpdateChecker::getManifestUrl().isEmpty() ? "not configured"
+                                                              : "v" + UpdateChecker::getCurrentVersion());
+
+    checkUpdatesBtn.onClick = [this]
+    {
+        const auto url = UpdateChecker::getManifestUrl();
+        if (url.isEmpty()) { setUpdateStatus("not configured"); return; }
+
+        checkUpdatesBtn.setEnabled(false);
+        setUpdateStatus("checking...");
+
+        juce::Component::SafePointer<SettingsOverlay> safe(this);
+        auto onOutcome = [safe](UpdateChecker::CheckOutcome o)
+        {
+            if (safe != nullptr) safe->handleCheckOutcome(std::move(o));
+        };
+
+        const auto pin = UpdateChecker::getPinnedSignerThumbprint();
+        if (pin.isNotEmpty())
+            updateChecker.checkForUpdateSigned(juce::URL(url), pin, std::move(onOutcome));
+        else
+            updateChecker.checkForUpdate(juce::URL(url), std::move(onOutcome));
+    };
+
+    downloadUpdateBtn.onClick = [this]
+    {
+        if (! pendingManifest.isValid()) return;
+
+        downloadUpdateBtn.setEnabled(false);
+        setUpdateStatus("downloading...");
+
+        juce::Component::SafePointer<SettingsOverlay> safe(this);
+        updateChecker.downloadUpdate(pendingManifest, UpdateChecker::getUpdateStagingDir(),
+            [safe](juce::File f)
+            {
+                if (safe != nullptr) safe->handleDownloadFinished(std::move(f));
+            });
+    };
+
+    showUpdateFolderBtn.onClick = []
+    {
+        auto dir = UpdateChecker::getUpdateStagingDir();
+        dir.createDirectory();
+        juce::Process::openDocument(dir.getFullPathName(), {});
+    };
+
     closeButton.setButtonText(juce::String(juce::CharPointer_UTF8("\xE2\x9C\x95"))); // ✕
     closeButton.getProperties().set("phantom-style", "header-glyph");
     closeButton.setColour(juce::TextButton::buttonColourId,   juce::Colours::transparentBlack);
@@ -57,6 +131,50 @@ SettingsOverlay::SettingsOverlay(juce::AudioProcessorValueTreeState& a)
 }
 
 SettingsOverlay::~SettingsOverlay() = default;
+
+void SettingsOverlay::setUpdateStatus(const juce::String& text)
+{
+    updateStatus.setText(text, juce::dontSendNotification);
+}
+
+void SettingsOverlay::handleCheckOutcome(UpdateChecker::CheckOutcome outcome)
+{
+    checkUpdatesBtn.setEnabled(true);
+
+    switch (outcome.result)
+    {
+        case UpdateChecker::Result::UpdateAvailable:
+            pendingManifest = outcome.manifest;
+            downloadUpdateBtn.setVisible(true);
+            setUpdateStatus(outcome.manifest.version + " available");
+            break;
+        case UpdateChecker::Result::UpToDate:
+            setUpdateStatus("up to date");
+            break;
+        case UpdateChecker::Result::InvalidManifest:
+            setUpdateStatus("bad manifest");
+            break;
+        case UpdateChecker::Result::NetworkError:
+        default:
+            setUpdateStatus("check failed");
+            break;
+    }
+}
+
+void SettingsOverlay::handleDownloadFinished(juce::File file)
+{
+    downloadUpdateBtn.setEnabled(true);
+
+    if (file.existsAsFile())
+    {
+        showUpdateFolderBtn.setVisible(true);
+        setUpdateStatus("saved - install when closed");
+    }
+    else
+    {
+        setUpdateStatus("download failed / bad hash");
+    }
+}
 
 void SettingsOverlay::setPackAnimationsEnabled(bool enabled)
 {
@@ -119,6 +237,15 @@ void SettingsOverlay::paint(juce::Graphics& g)
     sectionY += kLabelH + kRowH + kSectionGap;
 
     drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "MIDI TRIGGERING");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "BROWSER");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "ADVANCED");
+    sectionY += kLabelH + kRowH + kSectionGap;
+
+    drawSectionLabel(g, { colX, sectionY, colW, kLabelH }, "UPDATES");
 }
 
 void SettingsOverlay::resized()
@@ -184,6 +311,28 @@ void SettingsOverlay::resized()
         packAnimationsToggle.setBounds(colX,
                                         sectionY + (kRowH - kToggleH) / 2,
                                         colW, kToggleH);
+        sectionY += kRowH + kSectionGap;
+    }
+
+    // Advanced-card row: ADVANCED_OPEN toggle.
+    {
+        sectionY += kLabelH + 2;
+        constexpr int kToggleH = 22;
+        advancedOpenToggle.setBounds(colX,
+                                      sectionY + (kRowH - kToggleH) / 2,
+                                      colW, kToggleH);
+        sectionY += kRowH + kSectionGap;
+    }
+
+    // Updates row: CHECK / GET / FOLDER + status.
+    {
+        sectionY += kLabelH + 2;
+        constexpr int kBtnH = 18;
+        const int y = sectionY + (kRowH - kBtnH) / 2;
+        checkUpdatesBtn    .setBounds(colX,        y, 60, kBtnH);
+        downloadUpdateBtn  .setBounds(colX +  68,  y, 44, kBtnH);
+        showUpdateFolderBtn.setBounds(colX + 120, y, 60, kBtnH);
+        updateStatus       .setBounds(colX + 190, y, colW - 190, kBtnH);
     }
 }
 

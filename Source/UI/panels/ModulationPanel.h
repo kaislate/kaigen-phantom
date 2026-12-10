@@ -41,6 +41,12 @@ public:
     /** Update the routing counter (called by NativePluginEditor on state change). */
     void setRoutingCount(int count);
 
+    // Region bounds (panel-local) for the guided tour's spotlights.
+    juce::Rectangle<int> getSlotsButtonBounds()  const noexcept { return slotsButton.getBounds(); }
+    juce::Rectangle<int> getMatrixButtonBounds() const noexcept { return matrixButton.getBounds(); }
+    juce::Rectangle<int> getMacroSlotBounds(int macroIdx) const;
+    juce::Rectangle<int> getMorphSlotBounds() const;
+
     /** Allows external code (NativePluginEditor) to install onSlotClicked
      *  handlers on each slot. */
     juce::OwnedArray<ModSlot>& getSlots() noexcept { return slots; }

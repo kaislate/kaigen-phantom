@@ -186,3 +186,37 @@ TEST_CASE("SamplerMidiPreprocessor: note-off never precedes its same-block quant
     CHECK(ev2[0].msg.isNoteOff());
     CHECK(ev2[0].samplePosition == 29);
 }
+
+TEST_CASE("SamplerMidiPreprocessor: note-off is held behind a note-on drained from the previous block",
+          "[samplermidi]")
+{
+    SamplerMidiPreprocessor pre;
+    pre.prepare();
+
+    const double ppqPerSample = (120.0 / 60.0) / 44100.0;
+    auto s = quantSettings(1.0 - 700.0 * ppqPerSample);
+
+    // Block 1: the note-on quantizes past the block end and is queued.
+    juce::MidiBuffer in1;
+    in1.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
+    CHECK(collect(pre.process(in1, 512, s)).empty());
+
+    // Block 2: the queued note-on fires at offset 188, but the player already
+    // released the key at offset 10. The off must NOT be emitted before the
+    // on (which used to leave the note stuck on).
+    s.blockStartPpq += 512.0 * ppqPerSample;
+    juce::MidiBuffer in2;
+    in2.addEvent(juce::MidiMessage::noteOff(1, 60), 10);
+    auto ev2 = collect(pre.process(in2, 512, s));
+
+    REQUIRE(ev2.size() == 1);
+    CHECK(ev2[0].msg.isNoteOn());
+    CHECK(ev2[0].samplePosition == 188);
+
+    // Block 3: the deferred note-off finally lands (on + 10 ms min gap).
+    s.blockStartPpq += 512.0 * ppqPerSample;
+    juce::MidiBuffer empty;
+    auto ev3 = collect(pre.process(empty, 512, s));
+    REQUIRE(ev3.size() == 1);
+    CHECK(ev3[0].msg.isNoteOff());
+}

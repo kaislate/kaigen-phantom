@@ -76,6 +76,20 @@ namespace
                 p.lineTo(cx + r * 0.85f,           cy - r * 0.30f);
                 break;
             }
+            case HeaderButton::Icon::Help:
+            {
+                // Question mark: open hook + short stem + dot.
+                const float hookCy = cy - r * 0.38f;
+                const float hookR  = r * 0.50f;
+                p.addCentredArc(cx, hookCy, hookR, hookR, 0.0f,
+                                juce::MathConstants<float>::pi * 1.05f,
+                                juce::MathConstants<float>::pi * 2.65f,
+                                true);
+                p.startNewSubPath(cx, hookCy + hookR);
+                p.lineTo(cx, cy + r * 0.28f);
+                p.addEllipse(cx - r * 0.10f, cy + r * 0.55f, r * 0.20f, r * 0.20f);
+                break;
+            }
         }
 
         // Etched look — white catch-light 1 px below the path, dark stroke
@@ -206,6 +220,17 @@ void HeaderButton::mouseExit(const juce::MouseEvent&)
 
 void HeaderButton::mouseDown(const juce::MouseEvent&)
 {
+    pressed = true;
+}
+
+void HeaderButton::mouseUp(const juce::MouseEvent& e)
+{
+    if (! pressed) return;
+    pressed = false;
+
+    // Commit only when the release happens over the button (drag-off cancel).
+    if (! getLocalBounds().contains(e.getPosition())) return;
+
     if (apvts != nullptr && boundParam.isNotEmpty())
     {
         if (auto* p = apvts->getParameter(boundParam))

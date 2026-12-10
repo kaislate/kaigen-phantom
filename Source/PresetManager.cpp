@@ -72,6 +72,11 @@ PresetKind presetKindFromString(const juce::String& /*s*/)
 
 PresetManager::PresetManager() = default;
 
+PresetManager::PresetManager(juce::File presetsRoot)
+    : presetsRootOverride(std::move(presetsRoot))
+{
+}
+
 PresetManager::~PresetManager()
 {
     stopTimer();
@@ -94,6 +99,9 @@ void PresetManager::initialize()
 
 juce::File PresetManager::getPresetsRootDirectory() const
 {
+    if (presetsRootOverride != juce::File())
+        return presetsRootOverride;
+
     // Per-platform convention; all three map to the same JUCE enum.
     auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
     return appData.getChildFile("Kaigen")
@@ -440,10 +448,53 @@ void PresetManager::loadFactoryPacksFromBinaryData()
             std::sort(pp.presets.begin(), pp.presets.end(),
                 [](const PresetInfo& a, const PresetInfo& b)
                 { return a.metadata.name.compareIgnoreCase(b.metadata.name) < 0; });
-            pp.info.presetCount = (int) pp.presets.size();
-            allPresets[packName] = std::move(pp.presets);
+
+            auto existing = allPresets.find(packName);
+            if (existing != allPresets.end())
+            {
+                // Merge instead of overwrite: the on-disk copy wins on name
+                // collisions (designer iteration), embedded presets fill the
+                // rest. The previous "embedded scanned last" order silently
+                // shadowed the on-disk pack entirely.
+                std::set<juce::String> names;
+                for (const auto& p : existing->second)
+                    names.insert(p.metadata.name);
+
+                for (auto& p : pp.presets)
+                    if (names.insert(p.metadata.name).second)
+                        existing->second.push_back(std::move(p));
+
+                std::sort(existing->second.begin(), existing->second.end(),
+                    [](const PresetInfo& a, const PresetInfo& b)
+                    { return a.metadata.name.compareIgnoreCase(b.metadata.name) < 0; });
+            }
+            else
+            {
+                allPresets[packName] = std::move(pp.presets);
+            }
         }
-        packs[packName] = pp.info;
+
+        auto packIt = packs.find(packName);
+        if (packIt == packs.end())
+        {
+            packs[packName] = pp.info;
+        }
+        else
+        {
+            // Keep the on-disk PackInfo (writable in designer builds, live
+            // cover art) and adopt embedded metadata only where disk has none.
+            auto& info = packIt->second;
+            if (info.displayName == packName && pp.info.displayName.isNotEmpty())
+                info.displayName = pp.info.displayName;
+            if (info.description.isEmpty()) info.description = pp.info.description;
+            if (info.designer.isEmpty())    info.designer    = pp.info.designer;
+            info.hasCoverArt = info.hasCoverArt || pp.info.hasCoverArt;
+        }
+
+        // Preset count reflects the merged library, not just one source.
+        auto merged = allPresets.find(packName);
+        packs[packName].presetCount = (merged != allPresets.end())
+            ? (int) merged->second.size() : 0;
     }
 #endif
 }

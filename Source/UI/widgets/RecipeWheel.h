@@ -11,7 +11,7 @@ namespace kaigen::phantom
 
 /** RecipeWheel — 7-spoke holographic radial widget for harmonic amplitudes H2-H8.
  *
- *  Full canvas port of Source/WebUI/recipe-wheel.js.
+ *  Full canvas port of the retired WebView recipe-wheel.js.
  *  Visual layers (draw order):
  *    1. Background radial gradient
  *    2. 6 holographic rings (rotating independently)
@@ -38,10 +38,16 @@ public:
      *  @param processor  Optional pointer for wheel-lock subscription;
      *                    pass nullptr if the wheel is used outside of the
      *                    main editor (no flash on lock-reject). */
-    RecipeWheel(juce::AudioProcessorValueTreeState& apvts,
+    RecipeWheel(juce::AudioProcessorValueTreeState& apvtsRef,
                 const std::array<juce::String, kSpokes>& paramIDs,
                 ::PhantomProcessor* processor = nullptr);
     ~RecipeWheel() override;
+
+    /** Retarget the wheel's H bindings to another engine ("a_" / "b_").
+     *  A non-empty `mirrorPrefix` (LINK mode) also writes the other
+     *  engine's matching H parameter on every spoke edit. */
+    void setEnginePrefix(const juce::String& newPrefix,
+                         const juce::String& mirrorPrefix = {});
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -72,6 +78,10 @@ private:
     void setSpokeAmp(int spokeIdx, float amp01);
 
     // ── APVTS wiring ─────────────────────────────────────────────────────
+    juce::AudioProcessorValueTreeState& apvts;
+    juce::String activePrefix { "a_" };
+    juce::String mirrorPrefixForLink;
+
     std::array<juce::Slider, kSpokes>                                   sliders;
     std::array<std::unique_ptr<juce::SliderParameterAttachment>, kSpokes> attachments;
     std::array<juce::RangedAudioParameter*, kSpokes>                    params { {} };

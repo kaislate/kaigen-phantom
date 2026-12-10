@@ -29,6 +29,11 @@ public:
     void setEnginePrefix(const juce::String& activePrefix,
                           const juce::String& mirrorPrefix = {});
 
+    // Sub-section bounds (panel-local) for the guided tour's spotlights.
+    juce::Rectangle<int> getRecipeCardBounds() const noexcept { return recipeCardBounds; }
+    juce::Rectangle<int> getGhostCardBounds()  const noexcept { return ghostCardBounds; }
+    juce::Rectangle<int> getFilterCardBounds() const noexcept { return filterCardBounds; }
+
 private:
     void sliderValueChanged(juce::Slider* s) override;
 

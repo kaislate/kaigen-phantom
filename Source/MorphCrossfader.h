@@ -24,6 +24,10 @@ public:
 
     void prepare(double sampleRate, int blockSize);
 
+    /** Reset the gain ramp so the next startBlock() snaps instead of
+     *  interpolating from stale gains. Called from the host's reset path. */
+    void reset() noexcept { rampLatched = false; firstBlock = true; }
+
     void setCurve(Curve c) noexcept              { curve = c; }
     void setLevels(float aDb, float bDb) noexcept;
     void setMorph(float normalised) noexcept;       // [0,1]

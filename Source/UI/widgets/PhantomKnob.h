@@ -7,7 +7,7 @@ namespace kaigen::phantom
 {
 
 /** Native rotary knob widget — faithful canvas port of the WebView2 <phantom-knob>
- *  SVG component (Source/WebUI/knob.js).
+ *  SVG component (the retired WebView knob.js).
  *
  *  Visual layers (paint order):
  *    1. Neumorphic raised body — radial gradient + 4 offset DropShadow passes

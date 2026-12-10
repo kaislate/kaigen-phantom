@@ -131,6 +131,7 @@ void PresetDropdown::rebuildList()
 void PresetDropdown::applyCategoryFilter()
 {
     filteredPresets.clear();
+    scrollOffset = 0;
     if (activeCategoryIdx < 0 || activeCategoryIdx >= (int) categories.size()) return;
     const auto& c = categories[(size_t) activeCategoryIdx];
 
@@ -145,6 +146,53 @@ void PresetDropdown::applyCategoryFilter()
         }
         filteredPresets.push_back(p);
     }
+    clampScroll();
+}
+
+// ── Scrolling helpers ────────────────────────────────────────────────
+
+int PresetDropdown::visibleRowCount() const noexcept
+{
+    return juce::jmax(1, (kCardH - 8) / kRowH);
+}
+
+void PresetDropdown::clampScroll()
+{
+    const int maxOffset = juce::jmax(0, (int) filteredPresets.size() - visibleRowCount());
+    scrollOffset = juce::jlimit(0, maxOffset, scrollOffset);
+}
+
+int PresetDropdown::rowIndexAt(juce::Point<int> pos) const noexcept
+{
+    const auto list = cardBounds.withTrimmedLeft(kSidebarW);
+    if (! list.contains(pos)) return -1;
+
+    const int rel = pos.y - (list.getY() + 4);
+    if (rel < 0) return -1;
+
+    const int row = rel / kRowH;
+    if (row < 0 || row >= visibleRowCount()) return -1;
+
+    const int idx = scrollOffset + row;
+    return idx < (int) filteredPresets.size() ? idx : -1;
+}
+
+void PresetDropdown::mouseWheelMove(const juce::MouseEvent& e,
+                                    const juce::MouseWheelDetails& wheel)
+{
+    if (! cardBounds.contains(e.getPosition())) return;
+    if ((int) filteredPresets.size() <= visibleRowCount()) return;
+
+    const int delta = wheel.deltaY > 0.0f ? -3 : 3;
+    const int before = scrollOffset;
+    scrollOffset += delta;
+    clampScroll();
+
+    if (scrollOffset != before)
+    {
+        hoverPresetIdx = -1;
+        repaint();
+    }
 }
 
 
@@ -152,7 +200,7 @@ void PresetDropdown::loadPresetAt(int filteredIdx)
 {
     if (filteredIdx < 0 || filteredIdx >= (int) filteredPresets.size()) return;
     const auto& p = filteredPresets[(size_t) filteredIdx];
-    if (processor.getPresetManager().loadPreset(apvts, p.name, p.pack))
+    if (processor.loadPreset(p.name, p.pack))
     {
         if (onPresetSelected) onPresetSelected(p.name, p.pack);
         setVisible(false);
@@ -241,7 +289,7 @@ void PresetDropdown::paint(juce::Graphics& g)
         }
     }
 
-    // ── Preset list ─────────────────────────────────────────────────────
+    // ── Preset list (scrolled window into filteredPresets) ─────────────
     auto list = cardBounds.withTrimmedLeft(kSidebarW);
     if (filteredPresets.empty())
     {
@@ -254,25 +302,46 @@ void PresetDropdown::paint(juce::Graphics& g)
     }
 
     {
+        const int first = scrollOffset;
+        const int last  = juce::jmin((int) filteredPresets.size(),
+                                    first + visibleRowCount());
+
         auto y = list.getY() + 4;
-        for (size_t i = 0; i < filteredPresets.size(); ++i)
+        for (int i = first; i < last; ++i)
         {
             const auto rowBounds = juce::Rectangle<int>(list.getX() + 4, y,
                                                          list.getWidth() - 8, kRowH);
 
-            if ((int) i == hoverPresetIdx)
+            if (i == hoverPresetIdx)
             {
                 g.setColour(juce::Colour(kRowHover));
                 g.fillRoundedRectangle(rowBounds.toFloat(), 3.0f);
             }
             g.setColour(juce::Colour(kTextStrong));
             g.setFont(juce::FontOptions(Theme::uiFontFamily(), 11.0f, juce::Font::plain));
-            g.drawText(filteredPresets[i].name,
+            g.drawText(filteredPresets[(size_t) i].name,
                        rowBounds.reduced(10, 0),
                        juce::Justification::centredLeft, false);
 
             y += kRowH;
-            if (y + kRowH > list.getBottom()) break;     // commit 7 adds scroll
+        }
+
+        // Thin scroll indicator when the list overflows.
+        const int total = (int) filteredPresets.size();
+        if (total > visibleRowCount())
+        {
+            const auto track = juce::Rectangle<float>(
+                (float) list.getRight() - 5.0f, (float) list.getY() + 6.0f,
+                2.0f, (float) list.getHeight() - 12.0f);
+            g.setColour(juce::Colour(0x22000000));
+            g.fillRoundedRectangle(track, 1.0f);
+
+            const float fracStart = (float) scrollOffset / (float) total;
+            const float fracSize  = (float) visibleRowCount() / (float) total;
+            const float handleY   = track.getY() + track.getHeight() * fracStart;
+            const float handleH   = juce::jmax(8.0f, track.getHeight() * fracSize);
+            g.setColour(juce::Colour(0x66000000));
+            g.fillRoundedRectangle(track.getX(), handleY, track.getWidth(), handleH, 1.0f);
         }
     }
 }
@@ -302,13 +371,7 @@ void PresetDropdown::mouseMove(const juce::MouseEvent& e)
         }
         else
         {
-            const auto list = cardBounds.withTrimmedLeft(kSidebarW);
-            int y = list.getY() + 4;
-            for (size_t i = 0; i < filteredPresets.size(); ++i)
-            {
-                if (e.y >= y && e.y < y + kRowH) { newPreset = (int) i; break; }
-                y += kRowH;
-            }
+            newPreset = rowIndexAt(e.getPosition());
         }
     }
 
@@ -360,17 +423,9 @@ void PresetDropdown::mouseDown(const juce::MouseEvent& e)
         return;
     }
 
-    const auto list = cardBounds.withTrimmedLeft(kSidebarW);
-    int y = list.getY() + 4;
-    for (size_t i = 0; i < filteredPresets.size(); ++i)
-    {
-        if (e.y >= y && e.y < y + kRowH)
-        {
-            loadPresetAt((int) i);
-            return;
-        }
-        y += kRowH;
-    }
+    const int idx = rowIndexAt(e.getPosition());
+    if (idx >= 0)
+        loadPresetAt(idx);
 }
 
 } // namespace kaigen::phantom

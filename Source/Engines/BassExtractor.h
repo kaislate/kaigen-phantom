@@ -25,4 +25,5 @@ private:
     juce::dsp::LinkwitzRileyFilter<float> filter;
     double sampleRate = 44100.0;
     float  crossoverHz = 80.0f;
+    float  lastAppliedHz = -1.0f;   // forces the first setCrossoverHz to configure
 };

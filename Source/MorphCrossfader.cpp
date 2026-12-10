@@ -80,8 +80,15 @@ void MorphCrossfader::mix(const juce::AudioBuffer<float>& inA, bool bypassA,
                           juce::AudioBuffer<float>& out) const
 {
     const int nCh = out.getNumChannels();
-    const int nSm = out.getNumSamples();
-    if (nSm == 0) return;
+    const int nOut = out.getNumSamples();
+    if (nOut == 0 || nCh == 0) return;
+
+    // Defensive clamp: the contract says all buffers match, but a short
+    // input must never become an out-of-bounds read.
+    int nSm = nOut;
+    if (! bypassA) nSm = juce::jmin (nSm, inA.getNumSamples());
+    if (! bypassB) nSm = juce::jmin (nSm, inB.getNumSamples());
+    if (nSm <= 0) return;
 
     // Ramp from the previous block's gains to the current targets so morph
     // / level automation doesn't step at block boundaries. Without a
@@ -116,6 +123,11 @@ void MorphCrossfader::mix(const juce::AudioBuffer<float>& inA, bool bypassA,
             gA += stepA;
             gB += stepB;
         }
+
+        // Anything past the clamped length stays silent instead of holding
+        // whatever the output buffer had before.
+        if (nSm < nOut)
+            out.clear (c, nSm, nOut - nSm);
     }
 }
 
