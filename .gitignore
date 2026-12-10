@@ -12,6 +12,8 @@ Parameter value map.mhtml
 
 # Debug screenshots
 *.png
+# ...except product screenshots in docs/images
+!docs/images/*.png
 mockups/
 build-dev/
 dist/

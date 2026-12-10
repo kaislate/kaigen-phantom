@@ -1,5 +1,7 @@
 # Kaigen Phantom
 
+![Kaigen Phantom editor](docs/images/banner-main.png)
+
 **A wavelet resynthesis effect for bass and low-end material.**
 Phantom listens to the low band of your audio, detects its pitch, and rebuilds
 it from harmonics you shape yourself — while everything above the crossover
