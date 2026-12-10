@@ -33,20 +33,25 @@ configure step.
 
 ## Release signing
 
-Windows code signing is wired through CMake but off by default. Supply an
-Authenticode certificate at configure time:
+Windows code signing is wired through CMake but off by default. Point it at a
+certificate either as a PFX or by thumbprint of a certificate in the Windows
+store:
 
 ```powershell
 $env:KAIGEN_SIGN_PASSWORD = "..."   # optional; prefer an unprotected PFX or a store cert
 cmake -S . -B build -DKAIGEN_SIGN_CERT=C:/secrets/kaigen.pfx
+# or:
+cmake -S . -B build -DKAIGEN_SIGN_THUMBPRINT=<sha1-thumbprint>
 cmake --build build --config Release
 ```
 
-When `KAIGEN_SIGN_CERT` is set, `signtool` signs the VST3 binary and the
-standalone executable after each build, the post-build copy into the VST3
-folder is disabled (so an unsigned copy can never leak in), and the signed
-bundle stays under `build/KaigenPhantom_artefacts/Release/VST3` for the
-installer. `KAIGEN_SIGN_TIMESTAMP_URL` selects the timestamp server.
+When signing is enabled, `signtool` signs the VST3 binary and the standalone
+executable after each build, the post-build copy into the VST3 folder is
+disabled (so an unsigned copy can never leak in), and the signed bundle stays
+under `build/KaigenPhantom_artefacts/Release/VST3` for the installer.
+`KAIGEN_SIGN_TIMESTAMP_URL` selects the timestamp server. A self-signed
+certificate signs correctly but does not establish trust; use a CA-issued
+(ideally EV) certificate for distribution.
 
 ## Docs
 

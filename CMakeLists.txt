@@ -13,22 +13,25 @@ option(DEVELOPER_MODE "Enable developer preset management panel" OFF)
 
 # ── Release signing (Windows) ─────────────────────────────────────────────
 # Signing is about trust, not secrecy: an Authenticode signature lets
-# Windows/SmartScreen and users verify who built the binary. Provide a .pfx
-# at configure time (and optionally a timestamp server):
-#   cmake -DKAIGEN_SIGN_CERT=C:/secrets/kaigen.pfx -B build
-# The certificate password is read from the KAIGEN_SIGN_PASSWORD environment
-# variable so it never lands in CMakeCache.txt. Note that a password passed
-# to signtool is visible to local process inspection while the build runs;
-# an unprotected .pfx or a certificate imported into the Windows store is
-# preferable for shared build machines.
+# Windows/SmartScreen and users verify who built the binary. Two ways to
+# point at a certificate:
+#   PFX file:          -DKAIGEN_SIGN_CERT=C:/secrets/kaigen.pfx
+#   Windows cert store: -DKAIGEN_SIGN_THUMBPRINT=<sha1 thumbprint>
+# The PFX password is read from the KAIGEN_SIGN_PASSWORD environment variable
+# so it never lands in CMakeCache.txt. Note that a password passed to
+# signtool is visible to local process inspection while the build runs; an
+# unprotected .pfx or a certificate in the Windows store is preferable on
+# shared build machines.
 set(KAIGEN_SIGN_CERT "" CACHE FILEPATH "Authenticode certificate (.pfx); empty = unsigned")
+set(KAIGEN_SIGN_THUMBPRINT "" CACHE STRING
+    "SHA1 thumbprint of a code-signing cert in the Windows store (alternative to KAIGEN_SIGN_CERT)")
 set(KAIGEN_SIGN_TIMESTAMP_URL "http://timestamp.digicert.com" CACHE STRING
     "RFC 3161 timestamp server used when signing")
 
 # With signing on, the post-build copy is disabled so an unsigned copy can
 # never land in the VST3 folder; the signed bundle stays in the artefacts dir
 # for the installer to pick up.
-if(KAIGEN_SIGN_CERT)
+if(KAIGEN_SIGN_CERT OR KAIGEN_SIGN_THUMBPRINT)
     set(KAIGEN_COPY_PLUGIN_AFTER_BUILD FALSE)
 else()
     set(KAIGEN_COPY_PLUGIN_AFTER_BUILD TRUE)
@@ -67,7 +70,7 @@ juce_add_plugin(KaigenPhantom
 juce_generate_juce_header(KaigenPhantom)
 
 # ── Optional Authenticode signing ─────────────────────────────────────────
-if(WIN32 AND KAIGEN_SIGN_CERT)
+if(WIN32 AND (KAIGEN_SIGN_CERT OR KAIGEN_SIGN_THUMBPRINT))
     file(GLOB KAIGEN_SIGNTOOL_CANDIDATES
          "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/*/x64/signtool.exe")
     list(SORT KAIGEN_SIGNTOOL_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
@@ -76,15 +79,23 @@ if(WIN32 AND KAIGEN_SIGN_CERT)
     if(KAIGEN_SIGNTOOL_COUNT GREATER 0)
         list(GET KAIGEN_SIGNTOOL_CANDIDATES 0 KAIGEN_SIGNTOOL_EXE)
         set(KAIGEN_SIGN_ARGS sign /fd SHA256
-            /f "${KAIGEN_SIGN_CERT}"
+            /d "Kaigen Phantom"
             /tr "${KAIGEN_SIGN_TIMESTAMP_URL}" /td SHA256)
-        if(DEFINED ENV{KAIGEN_SIGN_PASSWORD})
-            list(APPEND KAIGEN_SIGN_ARGS /p "$ENV{KAIGEN_SIGN_PASSWORD}")
+
+        if(KAIGEN_SIGN_CERT)
+            list(APPEND KAIGEN_SIGN_ARGS /f "${KAIGEN_SIGN_CERT}")
+            if(DEFINED ENV{KAIGEN_SIGN_PASSWORD})
+                list(APPEND KAIGEN_SIGN_ARGS /p "$ENV{KAIGEN_SIGN_PASSWORD}")
+            endif()
+        else()
+            list(APPEND KAIGEN_SIGN_ARGS /sha1 "${KAIGEN_SIGN_THUMBPRINT}")
         endif()
 
-        add_custom_command(TARGET KaigenPhantom POST_BUILD
-            COMMAND "${KAIGEN_SIGNTOOL_EXE}" ${KAIGEN_SIGN_ARGS} "$<TARGET_FILE:KaigenPhantom>"
-            COMMENT "Signing the Kaigen Phantom VST3 binary")
+        if(TARGET KaigenPhantom_VST3)
+            add_custom_command(TARGET KaigenPhantom_VST3 POST_BUILD
+                COMMAND "${KAIGEN_SIGNTOOL_EXE}" ${KAIGEN_SIGN_ARGS} "$<TARGET_FILE:KaigenPhantom_VST3>"
+                COMMENT "Signing the Kaigen Phantom VST3 binary")
+        endif()
 
         if(TARGET KaigenPhantom_Standalone)
             add_custom_command(TARGET KaigenPhantom_Standalone POST_BUILD
@@ -92,7 +103,7 @@ if(WIN32 AND KAIGEN_SIGN_CERT)
                 COMMENT "Signing the Kaigen Phantom standalone")
         endif()
     else()
-        message(WARNING "KAIGEN_SIGN_CERT is set but signtool.exe was not found; building unsigned")
+        message(WARNING "Signing requested but signtool.exe was not found; building unsigned")
     endif()
 endif()
 
